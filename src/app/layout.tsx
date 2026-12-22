@@ -1,0 +1,36 @@
+import { APP_NAME } from '@/shared';
+import type { Metadata, Viewport } from 'next';
+import { Caveat, Dancing_Script, Great_Vibes, Plus_Jakarta_Sans, Sacramento, Source_Serif_4 } from 'next/font/google';
+import type { ReactNode } from 'react';
+import { Toaster } from 'sonner';
+import { ClickRing } from '@/components/click-ring';
+import './globals.css';
+
+const jakarta = Plus_Jakarta_Sans({ subsets: ['latin', 'latin-ext'], variable: '--font-jakarta' });
+const serif = Source_Serif_4({ subsets: ['latin', 'latin-ext'], variable: '--font-serif-text', preload: false });
+const s1 = Great_Vibes({ weight: '400', subsets: ['latin', 'latin-ext'], variable: '--font-script-1' });
+const s2 = Dancing_Script({ subsets: ['latin', 'latin-ext'], variable: '--font-script-2', preload: false });
+const s3 = Caveat({ subsets: ['latin', 'latin-ext'], variable: '--font-script-3', preload: false });
+const s4 = Sacramento({ weight: '400', subsets: ['latin', 'latin-ext'], variable: '--font-script-4', preload: false });
+
+export const metadata: Metadata = {
+  metadataBase: new URL(process.env.APP_URL ?? 'http://localhost:3200'),
+  title: { default: `${APP_NAME}: sign PDFs online`, template: `%s | ${APP_NAME}` },
+  description: 'Sign a PDF yourself or send it to others to sign, and follow every step. Your original file is never changed.',
+  appleWebApp: { capable: true, title: APP_NAME, statusBarStyle: 'default' },
+  openGraph: { siteName: APP_NAME, type: 'website' },
+};
+export const viewport: Viewport = { themeColor: '#F2F2ED' };
+
+export default function RootLayout({ children }: { children: ReactNode }) {
+  return (
+    <html lang="en" className={[jakarta, serif, s1, s2, s3, s4].map((f) => f.variable).join(' ')}>
+      <body>
+        <a href="#main" className="sr-only z-50 rounded-lg bg-white px-4 py-2 focus:not-sr-only focus:fixed focus:left-4 focus:top-4">Skip to content</a>
+        {children}
+        <ClickRing />
+        <Toaster position="bottom-right" toastOptions={{ style: { borderRadius: 16, fontFamily: 'inherit', border: '1px solid var(--border)' } }} />
+      </body>
+    </html>
+  );
+}

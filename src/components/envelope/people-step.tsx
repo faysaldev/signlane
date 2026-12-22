@@ -1,0 +1,101 @@
+'use client';
+import { type DocumentDetailDto, type EnvelopeDetailDto, MAX_ENVELOPE_DOCUMENTS, MAX_RECIPIENTS, mustAct, recipientRole, type RecipientRole } from '@/shared';
+import { CaretDownIcon, FileArrowUpIcon, FolderOpenIcon, PlusIcon, TrashIcon, UserPlusIcon, UsersThreeIcon } from '@phosphor-icons/react';
+import { cn } from 'cn';
+import { useCallback, useState } from 'react';
+import { toast } from 'sonner';
+import { PdfBadge } from '@/components/app/doc-table';
+import { selectClass, Switch, useFeature } from '@/components/app/parts';
+import { useUpload, useUploadTarget } from '@/components/app/upload';
+import { Button } from '@/components/ui/button';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { Input } from '@/components/ui/input';
+import { api, errorMessage, json } from '@/lib/api';
+import { pages, plural } from '@/lib/format';
+import { refreshDocuments, useContacts, useDocuments, useGroups, useMe } from '@/lib/hooks';
+import { PersonAvatar, ROLE } from './people';
+import { PersonMore } from './person-more';
+import { type DraftPerson, type DraftState, newPerson } from './use-draft';
+
+/** Removes gaps, so the steps always read 1, 2, 3. */
+const tidy = (people: DraftPerson[]) => { const steps = [...new Set(people.map((p) => p.step))].sort((a, b) => a - b); return people.map((p) => ({ ...p, step: steps.indexOf(p.step) + 1 })); };
+const special = (p: DraftPerson) => p.inPerson || p.emailCode || !!p.delayHours || !!p.condition || p.hiddenDocumentIds.length > 0 || p.language !== 'en' || p.delivery !== 'EMAIL' || p.smsCode;
+
+export function PeopleStep({ env, d, strict, onChange }: { env: EnvelopeDetailDto; d: DraftState; strict: boolean; onChange: (e: EnvelopeDetailDto) => void }) {
+  const { data: me } = useMe(), template = env.status === 'TEMPLATE';
+  const { pick } = useUpload();
+  const files = useDocuments({ status: 'DRAFT', pageSize: 50 }).data?.items.filter((x) => !x.envelope) ?? [];
+  const contacts = useContacts(true).data?.items ?? [], groups = useGroups(true).data?.items ?? [];
+  const inPerson = useFeature('inPerson'), routing = useFeature('routing');
+  const [open, setOpen] = useState<Record<string, boolean>>({});
+  const { people } = d.draft, ordered = people.some((p) => p.step > 1);
+  const change = (key: string, patch: Partial<DraftPerson>) => d.set({ people: people.map((p) => (p.key === key ? { ...p, ...patch } : p)) });
+  const empty = (p: DraftPerson) => !p.name.trim() && !p.email.trim() && !p.groupId && (!p.roleName.trim() || (template && p.roleName === 'Signer'));
+  const add = (more?: Partial<DraftPerson>) => {
+    const next = newPerson(ordered ? Math.max(...people.map((p) => p.step)) + 1 : 1, { ...(template ? { roleName: `Person ${people.length + 1}` } : {}), ...more }), spare = people.find(empty);
+    d.set({ people: more && spare ? people.map((p) => (p === spare ? { ...p, ...more } : p)) : [...people, next] });
+    if (!more) requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById(`${template ? 'roleName' : 'name'}-${next.key}`)?.focus()));
+  };
+  const attach = useCallback(async (doc: { id: string; name: string }) => {
+    try { onChange(await api<EnvelopeDetailDto>(`/envelopes/${env.id}/documents`, json({ documentId: doc.id }))); void refreshDocuments(); } catch (e) { toast.error(errorMessage(e)); }
+  }, [env.id, onChange]);
+  useUploadTarget(attach as (d: DocumentDetailDto) => Promise<void>);
+  /** Choosing a known name also fills in the email address. */
+  function type(p: DraftPerson, f: 'name' | 'email' | 'roleName', value: string) {
+    const hits = f === 'name' ? contacts.filter((c) => c.name === value) : f === 'email' ? contacts.filter((c) => c.email === value) : [];
+    change(p.key, { [f]: value, ...(hits.length === 1 && f === 'name' && !p.email.trim() ? { email: hits[0]!.email } : {}), ...(hits.length === 1 && f === 'email' && !p.name.trim() ? { name: hits[0]!.name } : {}) });
+  }
+  return (
+    <div className="space-y-10">
+      <section className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-2xl">Documents</h2>
+          {env.documents.length < MAX_ENVELOPE_DOCUMENTS && <div className="flex gap-2">
+            {files.length > 0 && <DropdownMenu><DropdownMenuTrigger asChild><Button variant="outline" size="sm"><FolderOpenIcon />From My files</Button></DropdownMenuTrigger><DropdownMenuContent align="end" className="max-h-72 w-64">{files.map((f) => <DropdownMenuItem key={f.id} onSelect={() => void attach(f)}><span className="truncate">{f.name}</span></DropdownMenuItem>)}</DropdownMenuContent></DropdownMenu>}
+            <Button variant="outline" size="sm" onClick={() => pick()}><FileArrowUpIcon />Add a file</Button>
+          </div>}
+        </div>
+        <ol className="space-y-2">{env.documents.map((x) => (
+          <li key={x.id} className="flex animate-enter items-center gap-4 rounded-2xl border bg-tile px-4 py-3"><PdfBadge /><div className="min-w-0 flex-1"><p className="truncate text-sm font-medium">{x.name}</p><p className="text-xs text-muted-foreground">{pages(x.pageCount)}</p></div>
+            {env.documents.length > 1 && <button aria-label={`Remove ${x.name}`} className="rounded-lg p-2 text-menu hover:bg-well" onClick={async () => { try { onChange(await api(`/envelopes/${env.id}/documents/${x.id}`, json({}, 'DELETE'))); toast(`${x.name} is back in My files.`); void refreshDocuments(); } catch (e) { toast.error(errorMessage(e)); } }}><TrashIcon size={17} /></button>}</li>
+        ))}</ol>
+      </section>
+      <section className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-2xl">{template ? 'Roles' : 'People'}</h2>
+          <Switch checked={ordered} disabled={people.length < 2} onChange={(e) => d.set({ people: people.map((p, i) => ({ ...p, step: e.target.checked ? i + 1 : 1 })) })}>In a set order</Switch>
+        </div>
+        {template && <p className="text-sm text-muted-foreground">Name each role, such as Client. Leave the name and email empty if they change every time.</p>}
+        {ordered && <p className="text-sm text-muted-foreground">People with the same number can act at the same time. The next number is emailed when they are all done.</p>}
+        <datalist id="contact-names">{contacts.map((c) => <option key={c.id} value={c.name}>{c.email}</option>)}</datalist><datalist id="contact-emails">{contacts.map((c) => <option key={c.id} value={c.email}>{c.name}</option>)}</datalist>
+        <ul className="space-y-3">{people.map((p, i) => {
+          const show = (f: string) => { const m = d.errors[`${p.key}.${f}`] ?? (strict ? d.gaps[`${p.key}.${f}`] : undefined); return m && (strict || m.includes('already')) ? m : undefined; };
+          const field = (f: 'name' | 'email' | 'roleName', label: string, placeholder = label) => <div className="min-w-0"><Input id={`${f}-${p.key}`} type={f === 'email' ? 'email' : 'text'} list={f === 'name' ? 'contact-names' : f === 'email' ? 'contact-emails' : undefined} aria-label={`${label} of person ${i + 1}`} placeholder={placeholder} autoComplete="off" value={p[f]} aria-invalid={!!show(f)} aria-describedby={show(f) ? `${f}-${p.key}-note` : undefined} onChange={(e) => type(p, f, e.target.value)} className="bg-white" />{show(f) && <p id={`${f}-${p.key}-note`} className="mt-1 text-sm text-destructive">{show(f)}</p>}</div>;
+          const group = p.groupId ? groups.find((g) => g.id === p.groupId) : null, more = open[p.key] ?? special(p);
+          return (
+            <li key={p.key} className="animate-enter space-y-4 rounded-card border bg-tile p-4">
+              <div className="flex items-start gap-3">
+                <PersonAvatar name={p.groupId ? (group?.name ?? '') : p.name || p.roleName} position={i} className="mt-1" />
+                <div className="grid min-w-0 flex-1 gap-3 sm:grid-cols-2">
+                  {template && <div className="sm:col-span-2">{field('roleName', 'Role name', 'Role name, for example Client')}</div>}
+                  {!template && p.roleName && !p.groupId && <p className="text-sm text-muted-foreground sm:col-span-2">{p.roleName}</p>}
+                  {p.groupId ? <div className="sm:col-span-2"><p className="flex min-h-11 items-center gap-2 text-sm font-medium"><UsersThreeIcon size={18} />{group?.name ?? 'This group was removed'}</p>{group && <p className="break-words text-xs text-muted-foreground">{group.members.map((m) => m.name).join(', ')}. The first of them to finish counts.</p>}</div>
+                    : <>{field('name', 'Name', template ? 'Name (optional)' : 'Name')}{field('email', 'Email', template || p.inPerson ? 'Email (optional)' : 'Email')}</>}
+                  <div><select aria-label={`Role of person ${i + 1}`} value={p.role} onChange={(e) => { const role = e.target.value as RecipientRole; change(p.key, { role, ...(mustAct(role) ? {} : { inPerson: false, emailCode: false, smsCode: false }) }); }} className={selectClass}>{recipientRole.options.map((r) => <option key={r} value={r}>{ROLE[r].label}</option>)}</select><p className="mt-1 text-xs text-muted-foreground">{ROLE[p.role].hint}</p></div>
+                  <div className="flex items-start gap-3">
+                    {ordered && <select aria-label={`Step of person ${i + 1}`} value={p.step} onChange={(e) => change(p.key, { step: Number(e.target.value) })} className={cn(selectClass, 'w-24')}>{people.map((_, n) => <option key={n} value={n + 1}>Step {n + 1}</option>)}</select>}
+                    <Button type="button" variant="ghost" className="h-11" aria-expanded={more} aria-label={`More options for person ${i + 1}`} onClick={() => setOpen({ ...open, [p.key]: !more })}>Options<CaretDownIcon className={cn('transition-transform duration-300 ease-enter', more && 'rotate-180')} /></Button>
+                  </div>
+                </div>
+                <button aria-label={`Remove person ${i + 1}`} disabled={people.length === 1} onClick={() => d.set({ people: tidy(people.filter((x) => x !== p)) })} className="mt-1 rounded-lg p-2 text-menu hover:bg-well disabled:opacity-35"><TrashIcon size={17} /></button>
+              </div>
+              {more && <PersonMore errors={d.errors} env={env} person={{ ...p, id: p.id ?? d.idOf(p.key) }} people={people.map((x) => ({ ...x, id: x.id ?? d.idOf(x.key) }))} n={i + 1} inPerson={inPerson} routing={routing} change={(v) => change(p.key, v)} />}
+              {show('inPerson') && <p className="text-sm text-destructive">{show('inPerson')}</p>}
+            </li>
+          );
+        })}</ul>
+        <div className="flex flex-wrap gap-2"><Button variant="outline" disabled={people.length >= MAX_RECIPIENTS} onClick={() => add()}><PlusIcon />{template ? 'Add a role' : 'Add a person'}</Button>
+          {routing && groups.length > 0 && <DropdownMenu><DropdownMenuTrigger asChild><Button variant="outline" disabled={people.length >= MAX_RECIPIENTS}><UsersThreeIcon />Add a group</Button></DropdownMenuTrigger><DropdownMenuContent align="start" className="max-h-72 w-64">{groups.map((g) => <DropdownMenuItem key={g.id} onSelect={() => add({ groupId: g.id, name: '', email: '', inPerson: false, roleName: template ? g.name : '' })}><span className="min-w-0 flex-1 truncate">{g.name}</span><span className="text-xs text-menu">{plural(g.members.length, 'person', 'people')}</span></DropdownMenuItem>)}</DropdownMenuContent></DropdownMenu>}
+          {me && !template && !people.some((p) => p.email.trim().toLowerCase() === me.email) && <Button variant="ghost" onClick={() => add({ name: me.name, email: me.email })}><UserPlusIcon />Add myself</Button>}</div>
+      </section>
+    </div>
+  );
+}

@@ -1,0 +1,72 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@font-face { font-family: "Field Text"; src: url("/fonts/NotoSans-Regular.ttf"); font-display: block; }
+
+/* Values come from DESIGN.md */
+:root {
+  --backdrop: #c7c8c0; --frame: #f2f2ed; --well: #eaeae5; --tile: #f6f6f3; --card-soft: #f8f8f8; --segment: #f1f1ec;
+  --background: #ffffff; --foreground: #0f0f0f; --menu: #50504b;
+  --card: #ffffff; --card-foreground: #0f0f0f; --popover: #ffffff; --popover-foreground: #0f0f0f;
+  --primary: #b4ef49; --primary-foreground: #122000;
+  --secondary: #f1f1ec; --secondary-foreground: #0f0f0f;
+  --muted: #f5f5f5; --muted-foreground: #6b6b66;
+  --accent: #f2f2ed; --accent-foreground: #0f0f0f;
+  --destructive: #c62f36; --border: #e8e8e3; --input: #deded8; --ring: #6f9c1c;
+  --radius: 0.625rem;
+  --ease-enter: cubic-bezier(0.22, 1, 0.36, 1);
+}
+@theme inline {
+  --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+  --color-backdrop: var(--backdrop); --color-frame: var(--frame); --color-well: var(--well); --color-tile: var(--tile);
+  --color-card-soft: var(--card-soft); --color-segment: var(--segment); --color-menu: var(--menu);
+  --color-background: var(--background); --color-foreground: var(--foreground);
+  --color-card: var(--card); --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover); --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary); --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary); --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted); --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent); --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive); --color-border: var(--border); --color-input: var(--input); --color-ring: var(--ring);
+  --radius-sm: 0.25rem; --radius-md: 0.5rem; --radius-lg: 0.625rem; --radius-xl: 0.75rem;
+  --radius-panel: 1.75rem; --radius-card: 1.5rem;
+  --shadow-lift: 0 1px 2px rgb(40 42 30 / 0.05), 0 18px 40px -12px rgb(40 42 30 / 0.2);
+  --shadow-soft: 0 1px 2px rgb(40 42 30 / 0.06), 0 4px 12px -4px rgb(40 42 30 / 0.08);
+  --shadow-glow: 0 0 0 3px color-mix(in srgb, var(--primary) 30%, transparent), 0 4px 22px color-mix(in srgb, var(--primary) 75%, transparent);
+  --ease-enter: var(--ease-enter);
+  --animate-enter: enter-blur 450ms var(--ease-enter) both;
+  --animate-row: row-wave 900ms ease-out both;
+  --animate-sweep: sweep 1100ms var(--ease-enter) both;
+}
+@keyframes enter-blur { from { opacity: 0; filter: blur(8px); transform: translateY(8px); } to { opacity: 1; filter: none; transform: none; } }
+@keyframes row-wave { 0%, 100% { background-color: transparent; } 35% { background-color: var(--segment); } }
+@keyframes sweep { from { transform: translateX(-120%) skewX(-18deg); } to { transform: translateX(220%) skewX(-18deg); } }
+@keyframes click-ring { from { opacity: 0.55; transform: translate(-50%, -50%) scale(0.3); } to { opacity: 0; transform: translate(-50%, -50%) scale(1); } }
+
+@layer base {
+  * { @apply border-border outline-ring/50; }
+  html { scroll-behavior: smooth; }
+  body { @apply bg-frame text-foreground font-sans antialiased; }
+  h1, h2, h3 { text-wrap: balance; letter-spacing: -0.02em; font-weight: 500; }
+  p { text-wrap: pretty; }
+  button:not(:disabled), [role="button"] { cursor: pointer; }
+}
+@utility stagger { animation-delay: calc(min(var(--i, 0), 8) * 70ms); }
+.click-ring { position: fixed; z-index: 100; width: 44px; height: 44px; border: 1.5px solid rgb(15 15 15 / 0.6); border-radius: 999px; pointer-events: none; animation: click-ring 400ms var(--ease-enter) both; }
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, ::before, ::after { transition-duration: 1ms !important; animation-delay: 0ms !important; }
+  .animate-enter { animation: fade-only 150ms linear both; }
+  .animate-row, .animate-sweep, .click-ring { animation: none; opacity: 0; }
+  tr.animate-row { opacity: 1; }
+}
+@keyframes fade-only { from { opacity: 0; } to { opacity: 1; } }
+@theme inline { --font-script: var(--font-script-1), cursive; }
+/* The proposal editor. The title is the page's h1, so the client gets each heading one step smaller. */
+.pp .ProseMirror h1 { font-size: 1.75em; margin: 1.2em 0 .5em; color: var(--pp-accent); }
+.pp .ProseMirror h2 { font-size: 1.3em; margin: 1.2em 0 .5em; color: inherit; }
+.pp .ProseMirror h3 { font-size: 1.1em; margin: 1em 0 .4em; }
+.pp-variable { border-radius: 6px; background: #E4F7BF; color: #304f04; padding: 1px 4px; }
+.ProseMirror { white-space: pre-wrap; word-wrap: break-word; }
+.ProseMirror p.is-editor-empty:first-child::before { content: attr(data-placeholder); float: left; height: 0; color: #6b6b66; pointer-events: none; }

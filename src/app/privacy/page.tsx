@@ -1,0 +1,6 @@
+import type { Metadata } from 'next';
+import { Legal } from '@/components/landing/legal';
+export const metadata: Metadata = { title: 'Privacy', robots: { index: false } };
+export default function Page() {
+  return <Legal title="Privacy"><p>We store your name, email address, a scrambled form of your password, the signatures you save, and the documents you upload with the fields you add.</p><p>Documents and signatures sit in private storage. Links to them stop working after a few minutes.</p><p>When you send a document, we store the names and email addresses of the people you add. For each person we record what they did and when, with their IP address and device, as proof of signing. This record is shown to the sender and printed on the certificate that everyone involved receives.</p><p>You can delete documents that were never sent, which removes their original and signed files from our storage. Sent documents and their records are kept, because everyone who signed relies on them. We use one cookie that keeps you logged in, one for each document you open from a signing link, and a short lived one during two factor login. We do not use advertising or tracking cookies.</p><p>Company name, contact address and retention periods: to be added.</p></Legal>;
+}

@@ -1,0 +1,64 @@
+'use client';
+import { closeBody, delegationBody, updateMeBody, type UserDto } from '@/shared';
+import { useState } from 'react';
+import { toast } from 'sonner';
+import { mutate } from 'swr';
+import { Switch, useCan } from '@/components/app/parts';
+import { SettingsFrame, useSettings } from '@/components/app/settings';
+import { TwoFactor } from '@/components/app/two-factor';
+import { FormField, FormProblem, SubmitButton, useZodForm } from '@/components/form';
+import { Button } from '@/components/ui/button';
+import { api, errorMessage, json } from '@/lib/api';
+import { shortDate } from '@/lib/format';
+import { useMe } from '@/lib/hooks';
+
+export default function SettingsPage() {
+  const { data: me } = useMe();
+  return (
+    <SettingsFrame>
+      {me && <div className="grid max-w-4xl grid-cols-[minmax(0,1fr)] gap-6"><Profile name={me.name} email={me.email} />{!me.sso && <TwoFactor on={me.twoFactorEnabled} />}<Delegation now={me.delegation} /><Ai />{!me.sso && <DeleteAccount me={me} />}</div>}
+    </SettingsFrame>
+  );
+}
+const box = 'rounded-card border bg-tile p-6 space-y-5';
+function Profile({ name, email }: { name: string; email: string }) {
+  const f = useZodForm(updateMeBody, async (body) => { await mutate('/me', await api('/me', { method: 'PATCH', body }), { revalidate: false }); toast('Name saved.'); });
+  return (
+    <section className={box}>
+      <h2 className="text-xl">Profile</h2>
+      <form onSubmit={f.onSubmit} noValidate className="max-w-sm space-y-4"><FormProblem>{f.problem?.message}</FormProblem><FormField label="Name" name="name" defaultValue={name} error={f.errors.name} /><FormField label="Email" defaultValue={email} disabled /><SubmitButton busy={f.busy}>Save name</SubmitButton></form>
+    </section>
+  );
+}
+function Delegation({ now }: { now: UserDto['delegation'] }) {
+  const today = new Date().toLocaleDateString('en-CA');
+  const f = useZodForm(delegationBody, async (body) => { await api('/me/delegation', json(body, 'PUT')); await mutate('/me'); toast(`${body.name} signs for you in that time.`); });
+  return (
+    <section className={box}>
+      <div><h2 className="text-xl">Someone to sign while you are away</h2><p className="mt-1 max-w-lg text-sm text-muted-foreground">New requests to you go to them in this time. The history of each document shows that they signed in your place.</p></div>
+      {now ? <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-white p-4 text-sm"><p className="min-w-0"><span className="block font-medium">{now.name}</span><span className="block break-all text-muted-foreground">{now.email}</span><span className="text-muted-foreground">{shortDate(now.from)} to {shortDate(now.until)}</span></p><Button variant="outline" onClick={async () => { try { await api('/me/delegation', json({}, 'DELETE')); await mutate('/me'); toast('New requests come to you again.'); } catch (e) { toast.error(errorMessage(e)); } }}>Stop now</Button></div>
+        : <form onSubmit={f.onSubmit} noValidate className="max-w-lg space-y-4"><FormProblem>{f.problem?.message}</FormProblem><div className="grid gap-4 sm:grid-cols-2"><FormField label="Their name" name="name" autoComplete="off" error={f.errors.name} /><FormField label="Their email" name="email" type="email" autoComplete="off" error={f.errors.email} /><FormField label="First day" name="from" type="date" defaultValue={today} error={f.errors.from} /><FormField label="Last day" name="until" type="date" min={today} error={f.errors.until && (f.errors.until.includes('before') ? f.errors.until : 'Choose a day')} /></div><SubmitButton busy={f.busy}>Save</SubmitButton></form>}
+    </section>
+  );
+}
+function Ai() {
+  const { data, mutate: save } = useSettings(), may = useCan('team'), { data: me } = useMe(), max = me?.workspace.plan.limits.ai ?? 0;
+  if (!data || !may || (!max && !data.aiEnabled)) return null;
+  const set = async (aiEnabled: boolean) => { try { await save(await api('/admin/settings', json({ aiEnabled }, 'PATCH')), { revalidate: false }); toast(aiEnabled ? 'AI is on for your team.' : 'AI is off. Nothing is sent to it any more.'); } catch (e) { toast.error(errorMessage(e)); } };
+  return (
+    <section className={box}>
+      <div className="flex flex-wrap items-start justify-between gap-4"><div className="max-w-lg"><h2 className="text-xl">AI for the whole team</h2><p className="mt-1 text-sm text-muted-foreground">It can sum up a document, suggest fields, read contract dates and point out clauses to check. A document goes to Anthropic, who makes the AI, only when someone asks for one of these. Nothing changes in a document until a person accepts it.</p></div>{(data.aiAvailable || data.aiEnabled) && <Switch checked={data.aiEnabled} onChange={(e) => void set(e.target.checked)}>Use AI</Switch>}</div>
+      <p className="text-sm text-muted-foreground">{data.aiAvailable ? `Your plan includes ${max} requests a month.` : 'AI is not set up on this server yet. Whoever runs it adds the key.'}</p>
+    </section>
+  );
+}
+function DeleteAccount({ me }: { me: UserDto }) {
+  const [open, setOpen] = useState(false), f = useZodForm(closeBody, async (body) => { await api('/me/delete', json(body)); await mutate('/me'); setOpen(false); });
+  if (me.deleteAt) return <section className={box}><div className="flex flex-wrap items-center justify-between gap-4"><div><h2 className="text-xl">Your account will be deleted</h2><p className="mt-1 text-sm text-muted-foreground">On {shortDate(me.deleteAt)}, with everything only you own.</p></div><Button onClick={async () => { try { await api('/me/keep', json()); await mutate('/me'); toast('Your account stays.'); } catch (e) { toast.error(errorMessage(e)); } }}>Keep my account</Button></div></section>;
+  return (
+    <section className={box}>
+      <div className="flex flex-wrap items-center justify-between gap-4"><div><h2 className="text-xl">Delete your account</h2><p className="mt-1 max-w-lg text-sm text-muted-foreground">Your account and the workspaces only you use are deleted after 14 days. Copies that other people received stay with them.</p></div>{!open && <Button variant="outline" onClick={() => setOpen(true)}>Delete account</Button>}</div>
+      {open && <form onSubmit={f.onSubmit} noValidate className="max-w-sm animate-enter space-y-4"><FormProblem>{f.problem?.message}</FormProblem><FormField label="Type your email address" name="confirm" type="email" autoComplete="off" error={f.errors.confirm} /><FormField label="Password" name="password" type="password" autoComplete="current-password" error={f.errors.password} /><SubmitButton busy={f.busy} variant="dark">Delete in 14 days</SubmitButton><Button type="button" variant="ghost" className="w-full" onClick={() => setOpen(false)}>Keep my account</Button></form>}
+    </section>
+  );
+}

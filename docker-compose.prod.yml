@@ -1,0 +1,16 @@
+# Production: only ports 80 and 443 are open, and HTTPS certificates renew by themselves.
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+# See ops/README.md in esign-server first.
+x-steady: &steady
+  restart: unless-stopped
+  logging: { driver: json-file, options: { max-size: 20m, max-file: "5" } }
+services:
+  caddy:
+    <<: *steady
+    image: caddy:2-alpine
+    environment: { APP_URL: "${APP_URL}", ACME_EMAIL: "${ACME_EMAIL}" }
+    ports: ["80:80", "443:443", "443:443/udp"]
+    volumes: ["./ops/Caddyfile:/etc/caddy/Caddyfile:ro", "caddydata:/data"]
+    depends_on: [web]
+  web: { <<: *steady, ports: !reset [] }
+volumes: { caddydata: {} }
