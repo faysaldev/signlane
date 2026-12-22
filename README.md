@@ -1,4 +1,4 @@
-# esign-client
+# SignLane web client
 
 The website: Next.js (App Router), Tailwind CSS, shadcn/ui, react-pdf and signature_pad. It talks to `esign-server` only through its web address.
 
@@ -24,7 +24,7 @@ Or in Docker. It joins the server's Docker network, so the server has to be runn
 | `S3_PUBLIC_ENDPOINT` | Where the browser loads files from. The same as in `esign-server` |
 | `ACME_EMAIL` | Production only, for messages about the HTTPS certificate |
 
-`API_URL`, `DOCKER_API_URL` and `S3_PUBLIC_ENDPOINT` are written into the build, so build again after changing them. The browser never calls the API directly: the website passes `/api` on, which keeps login cookies on one address.
+`APP_URL` (for shared image links), `API_URL`, `DOCKER_API_URL` and `S3_PUBLIC_ENDPOINT` are written into the build, so build again after changing them. The browser never calls the API directly: the website passes `/api` on, which keeps login cookies on one address.
 
 **On another machine than the server**, set `DOCKER_API_URL` to an address that reaches the API and `SERVER_NETWORK` to a Docker network that exists there.
 
@@ -45,3 +45,9 @@ Or in Docker. It joins the server's Docker network, so the server has to be runn
 - `src/shared`: the rules both projects follow, copied from the server
 - `e2e`, `test`: browser tests and unit tests. Screenshots go to `e2e/shots`
 - `ops`: the Caddy settings for HTTPS
+
+## Identity and embeds
+
+The app logo and seal are in `public/brand`. The App Router serves the favicon, Apple icon and social images from `src/app`. Manifest icons are in `public/icons`. Bump the cache version in `public/sw.js` when changing the offline logo files.
+
+Embedded frames send `{ source: "signlane", type, id }` to the allowed parent origin. Update existing host listeners to match this source and continue checking the sending origin and frame.

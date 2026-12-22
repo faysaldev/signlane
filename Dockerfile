@@ -4,11 +4,12 @@ WORKDIR /app
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY . .
-# Both are written into the build: the storage address in the security policy, the API address in the proxy rule.
+# Bake in the storage policy, API proxy destination and public origin for preview images.
 ARG S3_PUBLIC_ENDPOINT
 ARG API_URL
+ARG APP_URL=http://localhost:3200
 ENV NEXT_OUTPUT=standalone NEXT_TELEMETRY_DISABLED=1
-RUN S3_PUBLIC_ENDPOINT=$S3_PUBLIC_ENDPOINT API_URL=$API_URL pnpm build
+RUN APP_URL="$APP_URL" S3_PUBLIC_ENDPOINT=$S3_PUBLIC_ENDPOINT API_URL=$API_URL pnpm build
 
 FROM node:24-slim
 ENV NODE_ENV=production PORT=3200 HOSTNAME=0.0.0.0

@@ -16,6 +16,14 @@ const LOOK = {
   unknown: { icon: QuestionIcon, color: '#50504B', bg: '#F1F1EC', title: `We have no record of this PDF` },
   error: { icon: WarningCircleIcon, color: '#B3262D', bg: '#FDF1F0', title: 'We could not check this file' },
 } as const;
+// Only the server's fingerprint match can return "valid". Recognize the signature dictionary
+// on earlier exports as well, even when the product name in that dictionary predates SignLane.
+function hasDocumentSeal(bytes: ArrayBuffer) {
+  const pdf = new TextDecoder('latin1').decode(bytes);
+  return pdf.includes(`${APP_NAME} document seal`) ||
+    /\/Reason \((?:Signed by the owner|Everyone finished signing|Accepted by the client)\)[\s\S]{0,1024}\/Name \([^()\r\n]{1,80} document seal\)/.test(pdf);
+}
+
 export function Checker() {
   const [result, setResult] = useState<Result | null>(null), [busy, setBusy] = useState(false), [over, setOver] = useState(false);
   async function check(file?: File) {
@@ -27,7 +35,7 @@ export function Checker() {
       const bytes = await file.arrayBuffer(), hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
       const info = await api<VerifyDto>('/verify', json({ sha256: [...hash].map((b) => b.toString(16).padStart(2, '0')).join('') }));
       // Our seal is in the file but the fingerprint is unknown, so something in it changed.
-      setResult(info.valid ? { name, kind: 'valid', info } : { name, kind: new TextDecoder('latin1').decode(bytes).includes(`${APP_NAME} document seal`) ? 'altered' : 'unknown' });
+      setResult(info.valid ? { name, kind: 'valid', info } : { name, kind: hasDocumentSeal(bytes) ? 'altered' : 'unknown' });
     } catch (e) { setResult({ name, kind: 'error', text: e instanceof Error && e.message === 'size' ? 'This file is too large to check here.' : errorMessage(e) }); }
     setBusy(false);
   }

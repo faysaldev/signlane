@@ -1,4 +1,4 @@
-import { APP_NAME } from '@/shared';
+import { APP_NAME, APP_TAGLINE } from '@/shared';
 import type { Metadata, Viewport } from 'next';
 import { Caveat, Dancing_Script, Great_Vibes, Plus_Jakarta_Sans, Sacramento, Source_Serif_4 } from 'next/font/google';
 import type { ReactNode } from 'react';
@@ -15,10 +15,12 @@ const s4 = Sacramento({ weight: '400', subsets: ['latin', 'latin-ext'], variable
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.APP_URL ?? 'http://localhost:3200'),
-  title: { default: `${APP_NAME}: sign PDFs online`, template: `%s | ${APP_NAME}` },
-  description: 'Sign a PDF yourself or send it to others to sign, and follow every step. Your original file is never changed.',
+  applicationName: APP_NAME,
+  title: { default: `${APP_NAME} | E-signatures and proposals`, template: `%s | ${APP_NAME}` },
+  description: `${APP_TAGLINE} Create proposals, sign PDFs, request signatures and track every agreement with ${APP_NAME}.`,
   appleWebApp: { capable: true, title: APP_NAME, statusBarStyle: 'default' },
   openGraph: { siteName: APP_NAME, type: 'website' },
+  twitter: { card: 'summary_large_image' },
 };
 export const viewport: Viewport = { themeColor: '#F2F2ED' };
 

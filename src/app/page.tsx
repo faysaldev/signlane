@@ -1,3 +1,4 @@
+import { APP_TAGLINE } from '@/shared';
 import { CaretDownIcon, DevicesIcon, LockKeyIcon, PaintBrushIcon, PaperPlaneTiltIcon, SealCheckIcon, SignatureIcon, StackIcon, UsersThreeIcon } from '@phosphor-icons/react/dist/ssr';
 import Link from 'next/link';
 import { Folder, SignaturePaper } from '@/components/art/folder';
@@ -51,7 +52,7 @@ export default function LandingPage() {
             <div className="mt-14 grid gap-4 sm:grid-cols-2">{BENEFITS.map((b, i) => <Reveal key={b.title} delay={(i % 2) * 0.07} className="rounded-card border bg-tile p-8"><b.icon size={30} /><h3 className="mt-5 text-xl">{b.title}</h3><p className="mt-2 text-muted-foreground">{b.text}</p></Reveal>)}</div>
           </div>
         </section>
-        <section className="px-4 py-32"><Tagline text="Read it, sign it, file it away. The whole job done before your coffee gets cold." /></section>
+        <section className="px-4 py-32"><Tagline text={APP_TAGLINE} /></section>
         <section id="how" className="mx-auto max-w-6xl scroll-mt-24 px-4 pb-24">
           <Reveal><h2 className="text-center text-3xl sm:text-5xl">How it works</h2></Reveal>
           <ol className="mt-14 grid gap-4 md:grid-cols-3">{STEPS.map((s, i) => <li key={s.title}><Reveal delay={i * 0.07} className="group flex h-full flex-col items-center rounded-card bg-white p-8 text-center shadow-soft"><Folder tone={s.tone} papers={s.tone === 'orange' ? <SignaturePaper /> : undefined} /><h3 className="mt-6 text-xl">{i + 1}. {s.title}</h3><p className="mt-2 text-muted-foreground">{s.text}</p></Reveal></li>)}</ol>
