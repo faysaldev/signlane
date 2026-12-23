@@ -15,7 +15,7 @@ import { plural } from '@/lib/format';
 import { useEnvelopes } from '@/lib/hooks';
 
 export default function FormsPage() {
-  const on = useFeature('webForms'), { data, error, mutate } = useSWR<{ items: WebFormDto[] }>('/forms', api);
+  const on = useFeature('webForms'), { data, error, mutate } = useSWR<{ items: WebFormDto[] }>('/forms', api, { refreshInterval: 10_000 }); // people sign while this page is open
   const [adding, setAdding] = useState(false), [removing, setRemoving] = useState<WebFormDto | null>(null);
   const link = (f: WebFormDto) => `${window.location.origin}/f/${f.slug}`;
   return (

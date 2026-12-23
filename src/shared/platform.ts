@@ -77,6 +77,8 @@ export const automationBody = z.strictObject({ name: line(80).pipe(z.string().mi
 export type AutomationInput = z.infer<typeof automationBody>;
 export interface AutomationDto extends AutomationInput { id: string; by: string; runs: number; failed: number; lastRunAt: string | null }
 export interface RunDto { id: string; subject: string; status: 'WAITING' | 'DONE' | 'FAILED'; steps: { action: ActionType; ok: boolean; note: string }[]; createdAt: string }
+/** What an automation would do with something that already happened. Nothing is done. */
+export interface AutomationTestDto { /** Null when nothing of this kind happened yet. */ subject: string | null; matches: boolean; steps: { action: ActionType; text: string }[] }
 export const AUTOMATION_VARIABLES = { title: 'Title', status: 'Status', sender: 'Sender', people: 'Everyone on it', actor: 'Who did it', link: 'Link for your team' } as const;
 export const fillText = (t: string, v: Record<string, string>) => t.replace(/\{\{\s*([a-z]+)\s*\}\}/g, (whole, k: string) => (Object.hasOwn(v, k) ? v[k]! : whole));
 

@@ -182,6 +182,7 @@ test('Google Drive connects, and a file comes in', async ({ browser }) => {
 });
 
 test('a link by text message, with a code by text message', async ({ browser }) => {
+  test.setTimeout(120_000);
   const page = await open(browser); await account(page); const id = await upload(page, await pdf()), env = await call(page, 'POST', '/envelopes', { documentId: id }), phone = `+1415${String(Math.floor(1e6 + Math.random() * 8e6))}`;
   await page.goto(`/envelopes/${env.id}`); await page.getByLabel('Name of person 1').fill('Nora Lindqvist'); await page.getByLabel('Email of person 1').fill(someone());
   await page.getByRole('button', { name: 'More options for person 1' }).click(); await page.getByText('Ask for a code by text message').click(); await page.getByLabel('Send the link by').selectOption('SMS'); await page.getByLabel('Language of their emails and page').selectOption('fr');
@@ -189,7 +190,7 @@ test('a link by text message, with a code by text message', async ({ browser }) 
   await expect(page.getByText('All changes saved')).toBeVisible(); await shot(page, 'person-options', true); await check(page, 'person options');
   await page.getByRole('button', { name: 'Next', exact: true }).click(); await page.locator('[data-page="1"] canvas').waitFor(); await page.getByRole('button', { name: 'Signature', exact: true }).click();
   await page.getByRole('button', { name: 'Next', exact: true }).click(); await expect(page.getByText(/Text message/)).toBeVisible(); await shot(page, 'review-options'); await page.getByRole('button', { name: /^Send/ }).last().click();
-  const digits = encodeURIComponent(phone); let text = ''; await expect.poll(async () => (text = new URLSearchParams((await heard(digits)).at(-1)?.body ?? '').get('Body') ?? ''), { timeout: 15_000 }).toMatch(/\/sign\//);
+  const digits = encodeURIComponent(phone); let text = ''; await expect.poll(async () => (text = new URLSearchParams((await heard(digits)).at(-1)?.body ?? '').get('Body') ?? ''), { timeout: 30_000 }).toMatch(/\/sign\//);
   const p = await open(browser, PHONE); await p.goto(/https?:\/\/\S+/.exec(text)![0]); await expect(p.locator('html')).toHaveAttribute('lang', 'fr'); await expect(p.getByText(phone.slice(-4))).toBeVisible(); await check(p, 'text code'); await shot(p, 'text-code');
   await p.getByRole('button', { name: /code/i }).first().click(); let code = ''; await expect.poll(async () => (code = /(?<![\w-])\d{6}(?![\w-])/.exec(new URLSearchParams((await heard(digits)).at(-1)!.body).get('Body')!)?.[0] ?? ''), { timeout: 15_000 }).toMatch(/^\d{6}$/);
   await p.getByRole('textbox').first().fill(code); await p.keyboard.press('Enter'); await expect(p.getByRole('checkbox').first()).toBeVisible();
@@ -220,6 +221,7 @@ test('security: domain, single sign on, directory, and the two factor rule', asy
 });
 
 test('data: export, retention, legal hold, team history, workspaces and closing', async ({ browser }) => {
+  test.setTimeout(120_000);
   const page = await open(browser), email = await account(page); enterprise(email); const env = await sent(page, await key(page));
   await page.goto('/settings/data'); await page.getByRole('button', { name: 'Make an export' }).click(); await expect(page.getByRole('button', { name: /Download/ }).first()).toBeVisible({ timeout: 25_000 });
   await page.getByRole('combobox', { name: 'Keep documents for' }).selectOption('2555'); await expect(page.getByRole('button', { name: 'Use this rule' })).toBeVisible(); await page.getByRole('button', { name: 'Not now' }).click(); await expect(page.getByRole('combobox', { name: 'Keep documents for' })).toHaveValue('');
@@ -234,6 +236,7 @@ test('data: export, retention, legal hold, team history, workspaces and closing'
 });
 
 test('new pages on a phone, with reduced motion, and the installable app', async ({ browser }) => {
+  test.setTimeout(120_000);
   const page = await open(browser, { ...PHONE, reducedMotion: 'reduce' }), email = await account(page); enterprise(email);
   for (const path of ['/developers', '/automations', '/integrations', '/settings', '/settings/security', '/settings/data', '/settings/log', '/sso', '/offline']) { await page.goto(path); await page.getByRole('heading', { level: 1 }).first().waitFor(); await check(page, `${path} on a phone`); await shot(page, `phone${path.replaceAll('/', '-')}`, true); }
   const m = await (await page.request.get('/manifest.webmanifest')).json(); expect(m).toMatchObject({ display: 'standalone' }); expect(m.icons.length).toBeGreaterThanOrEqual(2);

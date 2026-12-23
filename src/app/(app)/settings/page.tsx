@@ -1,9 +1,9 @@
 'use client';
-import { closeBody, delegationBody, updateMeBody, type UserDto } from '@/shared';
+import { closeBody, delegationBody, LANGUAGES, updateMeBody, type UserDto } from '@/shared';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { mutate } from 'swr';
-import { Switch, Tabs, useCan } from '@/components/app/parts';
+import { SelectField, Switch, Tabs, useCan } from '@/components/app/parts';
 import { SettingsFrame, useSettings } from '@/components/app/settings';
 import { TwoFactor } from '@/components/app/two-factor';
 import { FormField, FormProblem, SubmitButton, useZodForm } from '@/components/form';
@@ -17,7 +17,7 @@ export default function SettingsPage() {
   const { data: me } = useMe();
   return (
     <SettingsFrame>
-      {me && <div className="grid max-w-4xl grid-cols-[minmax(0,1fr)] gap-6"><Profile name={me.name} email={me.email} />{!me.sso && <TwoFactor on={me.twoFactorEnabled} />}<Look /><Delegation now={me.delegation} /><Ai />{!me.sso && <DeleteAccount me={me} />}</div>}
+      {me && <div className="grid max-w-4xl grid-cols-[minmax(0,1fr)] gap-6"><Profile name={me.name} email={me.email} />{!me.sso && <TwoFactor on={me.twoFactorEnabled} />}<Look /><Region /><Notices /><Delegation now={me.delegation} /><Ai />{!me.sso && <DeleteAccount me={me} />}</div>}
     </SettingsFrame>
   );
 }
@@ -39,6 +39,32 @@ function Look() {
       <div><h2 className="text-xl">Look and shortcuts</h2><p className="mt-1 max-w-lg text-sm text-muted-foreground">Only you see this. Documents, proposals and the pages people sign on stay light.</p></div>
       <Tabs label="Colours" items={MODES} value={prefs.theme} onChange={(theme) => void save({ theme })} />
       <div className="flex flex-col items-start gap-4"><Switch checked={prefs.shortcuts} onChange={(e) => void save({ shortcuts: e.target.checked })}>Use single key shortcuts, such as ? for help</Switch><Switch checked={!prefs.startHidden} onChange={(e) => void save({ startHidden: !e.target.checked })}>Show the first steps on Overview until they are done</Switch></div>
+    </section>
+  );
+}
+const zones = () => { try { return Intl.supportedValuesOf('timeZone'); } catch { return []; } };
+function Region() {
+  const { prefs, save } = usePrefs(), device = Intl.DateTimeFormat().resolvedOptions().timeZone, all = [...new Set([...zones(), ...(prefs.timezone ? [prefs.timezone] : [])])];
+  const now = new Date().toLocaleString('en-GB', { timeZone: prefs.timezone || undefined, day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+  return (
+    <section className={box}>
+      <div><h2 className="text-xl">Language and time</h2><p className="mt-1 max-w-lg text-sm text-muted-foreground">The menus and settings of the app are in English. When someone asks you to sign, the emails and the signing page use the language you choose here.</p></div>
+      <div className="grid max-w-2xl gap-4 sm:grid-cols-2">
+        <SelectField label="Language for signing" value={prefs.language} onChange={(e) => void save({ language: e.target.value as typeof prefs.language })}><option value="">What the sender chose</option>{Object.entries(LANGUAGES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</SelectField>
+        <SelectField label="Time zone" hint={`It is ${now} there.`} value={prefs.timezone} onChange={(e) => void save({ timezone: e.target.value })}><option value="">Same as this device ({device.replaceAll('_', ' ')})</option>{all.map((z) => <option key={z} value={z}>{z.replaceAll('_', ' ')}</option>)}</SelectField>
+      </div>
+    </section>
+  );
+}
+function Notices() {
+  const { prefs, save } = usePrefs();
+  return (
+    <section className={box}>
+      <div><h2 className="text-xl">Notifications</h2><p className="mt-1 max-w-lg text-sm text-muted-foreground">The bell at the top always keeps the full list. Requests for you to sign, codes and security messages are always emailed. Alerts on this device have their own switch, in the bell.</p></div>
+      <div className="flex flex-col items-start gap-4">
+        <Switch checked={prefs.emailUpdates} onChange={(e) => void save({ emailUpdates: e.target.checked })}>Email me when something I sent is signed, declined or needs an answer</Switch>
+        <Switch checked={prefs.emailTeam} onChange={(e) => void save({ emailTeam: e.target.checked })}>Email me when a teammate mentions me or needs my approval</Switch>
+      </div>
     </section>
   );
 }

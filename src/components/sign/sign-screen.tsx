@@ -10,24 +10,42 @@ import { Folder, SignaturePaper } from '@/components/art/folder';
 import { FormField, FormProblem, SubmitButton, useZodForm } from '@/components/form';
 import { BrandLogo, useBrandColor } from '@/components/brand';
 import { Button } from '@/components/ui/button';
-import { api, ApiError, errorMessage, json, setEmbedSession } from '@/lib/api';
+import { api, ApiError, errorMessage, json, setEmbedSession, toError } from '@/lib/api';
+import '@/lib/sign-early';
 import { keepSession, keptSession, tell } from '@/lib/embed';
 import { bridge } from '@/lib/native';
 import { browserLang, LangProvider, useT } from '@/lib/lang';
 import { type Held, sendHeld, dropHeld, useHeld } from '@/lib/offline';
 import { AGAIN, KEPT } from './waiting';
 import { ServiceWorker } from '@/components/app/install';
+import { PageLines } from '@/components/editor/skeleton';
 import { LanguagePicker } from './language-picker';
 const Desk = dynamic(() => import('./desk').then((m) => m.Desk), { ssr: false });
+// Almost everyone who comes here gets to the desk, so it is fetched next to the request and not after it.
+if (typeof window !== 'undefined') void import('./desk').catch(() => {});
+/** Links whose secret part did not reach the server yet, so trying again still works. */
+const unsent = new Map<string, string>();
 
 /** The secret part of the link is swapped for a cookie at once and removed from the address bar. Inside another site it becomes a session for this frame. */
 async function load(id: string, embedded: boolean): Promise<SignViewDto> {
-  const token = /#token=([\w-]+)/.exec(window.location.hash)?.[1];
+  const early = window.__sign;
+  if (early && !embedded) {
+    window.__sign = undefined;
+    if (early.id === id && !window.location.hash.startsWith('#token=')) {
+      const r = await early.result;
+      if (r.token && !r.opened && (!r.status || r.status >= 500)) unsent.set(id, r.token);
+      if (r.status < 200 || r.status >= 300) throw toError(r.status, r.text);
+      return JSON.parse(r.text) as SignViewDto;
+    }
+  }
+  const token = /#token=([\w-]+)/.exec(window.location.hash)?.[1] ?? unsent.get(id);
   if (embedded && !token) setEmbedSession(keptSession(id));
   if (token) {
+    unsent.set(id, token);
     window.history.replaceState(window.history.state, '', window.location.pathname + (embedded ? window.location.search : ''));
     if (embedded) { const { session } = await api<{ session: string }>(`/sign/${id}/open`, json({ token, embed: true })); setEmbedSession(session); keepSession(id, session); }
     else await api(`/sign/${id}/open`, json({ token }));
+    unsent.delete(id);
   }
   return api(`/sign/${id}`);
 }
@@ -44,6 +62,8 @@ export function SignScreen({ id, origin }: { id: string; /** The site this is sh
   const setLang = (l: Language) => { setChosen(l); try { sessionStorage.setItem(`lang:${id}`, l); } catch { /* storage can be switched off */ } };
   useBrandColor(view?.brand);
   const before = useRef<SignViewDto['state'] | null>(null), state = view?.state, ended = view?.envelope?.status, failed = !!error && !view;
+  const reason = error instanceof ApiError ? error.fields.reason : undefined;
+  useEffect(() => { if (reason && before.current) { before.current = null; tell(origin, reason === 'DECLINED' ? 'declined' : 'closed', id); } }, [reason, origin, id]);
   useEffect(() => {
     if (failed) tell(origin, 'expired', id);
     if (!state) return;
@@ -60,9 +80,11 @@ function Body({ held, ready, id, embedded, view, error, mutate, handed, setHande
     <p aria-live="polite">{held.problem ? `${t(held.problem)} ${t('Nothing was signed.')}` : t(held.link ? AGAIN : KEPT)}</p>
     {held.problem ? <Button onClick={() => void dropHeld(id)}>{t('Open the request')}</Button> : <Button variant="outline" onClick={() => void sendHeld()}>{t('Send now')}</Button>}</Card>;
   const gone = error instanceof ApiError && (error.status === 410 || error.status === 401 || error.status === 400);
+  const why = gone ? REASONS[error.fields.reason ?? ''] : undefined;
+  if (why) return <Card brand={view?.brand} art={<Folder tone={why.over ? 'teal' : 'blue'} />} title={t(why.title)}><p>{t((error as ApiError).message)}</p>{why.over && !embedded && <p>{t('You can close this page now.')}</p>}</Card>;
   if (gone) return <Card art={<Folder tone="blue" />} title={t(error.status === 401 && !embedded ? 'Open this from your email' : 'This link no longer works')}><p>{t(embedded ? 'Go back and open it again.' : error.status === 401 ? 'Use the button in the email you received. If you have an account, you can also find it under To sign.' : error.status === 410 ? error.message : 'Check that you opened the whole link from the email.')}</p>{!embedded && <p>{t('Ask the sender to send it again if you still need it.')}</p>}</Card>;
   if (error && !view) return <Card art={<Folder tone="blue" />} title={t('We could not open this')}><p>{t(errorMessage(error))}</p><Button onClick={() => void mutate()}>{t('Try again')}</Button></Card>;
-  if (!view || !ready) return <main id="main" className="h-dvh animate-pulse bg-tile" aria-label={t('Loading')} />;
+  if (!view || !ready) return <Opening />;
   const env = view.envelope;
   if (view.state === 'CODE' && view.recipient.code === 'ID') return <ShowId id={id} view={view} embedded={embedded} look={mutate} setLang={setLang} />;
   if (view.state === 'CODE') return <Code id={id} view={view} setLang={setLang} done={() => void mutate()} />;
@@ -70,6 +92,21 @@ function Body({ held, ready, id, embedded, view, error, mutate, handed, setHande
   if (view.state === 'OPEN') return <Desk id={id} view={view} refresh={mutate} handBack={setHanded} setLang={setLang} />;
   return <Finished id={id} view={view} />;
 }
+/** The shape of the signing page, sent with the page itself, so a slow phone shows something at once. */
+function Opening() {
+  const t = useT();
+  return (
+    <main id="main" className="flex h-dvh flex-col bg-frame">
+      <div className="flex h-16 shrink-0 items-center justify-between bg-raised px-5"><span className="h-5 w-32 animate-pulse rounded-full bg-segment" /><span className="h-9 w-24 animate-pulse rounded-lg bg-segment" /></div>
+      <div className="flex min-h-0 flex-1 flex-col items-center gap-5 overflow-hidden p-4 pt-6"><p role="status" className="text-sm text-muted-foreground">{t('Loading the document')}</p><div className="relative aspect-[1/1.414] w-full max-w-[820px] shrink-0 paper bg-white shadow-soft"><PageLines /></div></div>
+    </main>
+  );
+}
+/** What happened to a link that worked before. The server only tells people who had the real link. */
+const REASONS: Record<string, { title: string; /** Nothing is left to do. */ over?: boolean } | undefined> = {
+  DECLINED: { title: 'You declined this request', over: true }, PASSED_ON: { title: 'You passed this on', over: true }, STOPPED: { title: 'This request was stopped', over: true }, CANCELLED: { title: 'This request was cancelled', over: true },
+  EXPIRED: { title: 'The time to sign is over' }, FINISHED: { title: 'This request is complete' }, REPLACED: { title: 'This link no longer works' },
+};
 export function Card({ art, title, children, brand }: { brand?: BrandDto | null; art: ReactNode; title: string; children: ReactNode }) {
   const t = useT();
   return (
@@ -86,6 +123,7 @@ function Code({ id, view, done, setLang }: { id: string; view: SignViewDto; done
   return (
     <Card brand={view.brand} art={<Folder tone="teal" />} title={t('Confirm it is you')}>
       <p className="break-words">{t(sent ? 'The sender asked for an extra check. We sent a 6 digit code to {place}.' : 'The sender asked for an extra check. We will send a 6 digit code to {place}.', { place })}</p>
+      <p className="text-sm">{t('We ask for a new code each time you open the link, so that only you can read this.')}</p>
       {sent ? <form onSubmit={f.onSubmit} noValidate className="w-full max-w-xs space-y-4 text-left text-foreground"><FormProblem>{f.problem?.message}</FormProblem><FormField label="Code" name="code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} autoFocus error={f.errors.code} /><SubmitButton busy={f.busy}>Continue</SubmitButton></form> : null}
       <Button variant={sent ? 'ghost' : 'default'} disabled={busy} onClick={send}>{t(sent ? 'Send a new code' : sms ? 'Text me a code' : 'Email me a code')}</Button>
       <LanguagePicker set={setLang} />

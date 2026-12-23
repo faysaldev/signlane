@@ -14,9 +14,10 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { api, ApiError, errorMessage, json } from '@/lib/api';
-import { plural, shortDate } from '@/lib/format';
+import { plural, setZone, shortDate } from '@/lib/format';
 import { useInbox, useMe, useReviews } from '@/lib/hooks';
 import { stopAlerts } from '@/lib/push';
+import { SEEN } from '@/lib/theme';
 import { LiveAlerts } from './alerts';
 import { Bell } from './bell';
 import { Help, HelpButton } from './help';
@@ -32,6 +33,8 @@ const NAV: Item[] = [
   { href: '/envelopes', label: 'Agreements', icon: PaperPlaneTiltIcon },
   { href: '/inbox', label: 'To sign', icon: PencilSimpleLineIcon },
   { href: '/templates', label: 'Templates', icon: StackIcon },
+];
+const MORE: Item[] = [
   { href: '/bulk', label: 'Bulk send', icon: UploadSimpleIcon, needs: 'send' },
   { href: '/forms', label: 'Public forms', icon: LinkSimpleIcon, needs: 'send' },
   { href: '/contacts', label: 'Contacts', icon: AddressBookIcon, needs: 'send' },
@@ -57,7 +60,7 @@ const MANAGE: Item[] = [
 ];
 const SETTINGS: Item[] = [{ href: '/settings', label: 'Settings', icon: GearSixIcon }];
 /** Folded until someone opens them, so the menu stays short. */
-const GROUPS = [['Sales', SELL], ['Manage', MANAGE]] as const;
+const GROUPS = [['More', MORE], ['Sales', SELL], ['Manage', MANAGE]] as const;
 const at = (path: string, i: Item) => path === i.href || path.startsWith(`${i.href}/`);
 
 export function Avatar({ name, className }: { name: string; className?: string }) {
@@ -70,11 +73,13 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { prefs, save } = usePrefs();
   const router = useRouter(), path = usePathname();
   const { data: me, error } = useMe();
+  setZone(me?.prefs.timezone);
   const toSign = useInbox().data?.items.length ?? 0, sells = !!me?.workspace.plan.limits.proposals, toReview = useReviews(sells && me.workspace.can.includes('send')).data?.items.length ?? 0;
   const [collapsed, setCollapsed] = useState(false);
   const [menu, setMenu] = useState(false), [unfolded, setUnfolded] = useState<string[]>([]);
   const [search, setSearch] = useState(false), [opening, setOpening] = useState(false);
-  const loggedOut = error instanceof ApiError && error.status === 401;
+  const loggedOut = error instanceof ApiError && error.status === 401, here = !!me;
+  useEffect(() => { try { if (here) localStorage.setItem(SEEN, '1'); else if (loggedOut) localStorage.removeItem(SEEN); } catch { /* storage can be switched off */ } }, [here, loggedOut]);
 
   useEffect(() => { setCollapsed(localStorage.getItem('sidebar') === 'small'); }, []);
   useEffect(() => { setMenu(false); }, [path]);
@@ -110,7 +115,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       </Link>{!small && <button type="button" aria-label={pinned ? `Unpin ${label}` : `Pin ${label} to the top`} onClick={() => void save({ pins: pinned ? prefs.pins.filter((p) => p !== href) : [...prefs.pins, href].slice(-12) })} className={cn('absolute right-1.5 top-1.5 rounded-lg p-1.5 text-menu transition-opacity duration-200 hover:bg-segment focus-visible:opacity-100 group-hover/item:opacity-100 max-lg:opacity-100', pinned || active ? 'opacity-70' : 'opacity-0')}><PushPinIcon size={15} weight={pinned ? 'fill' : 'regular'} /></button>}</div>
     );
   };
-  const every = [...NAV, ...SELL, ...MANAGE, ...SETTINGS].filter(allowed), pinned = prefs.pins.flatMap((p) => every.filter((i) => i.href === p)), rest = (i: Item) => allowed(i) && !prefs.pins.includes(i.href);
+  const every = [...NAV, ...MORE, ...SELL, ...MANAGE, ...SETTINGS].filter(allowed), pinned = prefs.pins.flatMap((p) => every.filter((i) => i.href === p)), rest = (i: Item) => allowed(i) && !prefs.pins.includes(i.href);
   return (
     <div className="flex h-dvh flex-col bg-frame lg:flex-row">
       <header className="flex items-center justify-between px-4 py-3 lg:hidden">
@@ -158,6 +163,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <DropdownMenuItem onSelect={async () => {
                 await stopAlerts().catch(() => {}); // the next person on this device gets their own
                 await api('/auth/logout', { method: 'POST', body: {} }).catch(() => {});
+                try { localStorage.removeItem(SEEN); } catch { /* storage can be switched off */ }
                 await mutate(() => true, undefined, { revalidate: false });
                 window.location.assign('/login'); // full load, so no private data stays in memory
               }}><SignOutIcon />Log out</DropdownMenuItem>

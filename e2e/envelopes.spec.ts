@@ -159,9 +159,9 @@ test('email code, reassign, correct, decline, copy', async ({ browser }) => {
   await priya.getByRole('menuitem', { name: 'Ask someone else' }).click();
   await priya.getByLabel('Their name').fill('Sam Reyes'); await priya.getByLabel('Their email').fill(b);
   await priya.getByRole('button', { name: 'Pass it on' }).click();
-  await expect(priya.getByRole('heading', { name: 'This link no longer works' })).toBeVisible();
+  await expect(priya.getByRole('heading', { name: 'You passed this on' })).toBeVisible();
   await priya.goto('/'); await priya.goto(path);
-  await expect(priya.getByRole('heading', { name: 'This link no longer works' })).toBeVisible();
+  await expect(priya.getByRole('heading', { name: 'You passed this on' })).toBeVisible();
   await check(priya, 'old link');
 
   await expect(page.getByText('Waiting for Sam Reyes and Tom Okafor')).toBeVisible({ timeout: 10_000 });
@@ -184,7 +184,7 @@ test('email code, reassign, correct, decline, copy', async ({ browser }) => {
   await tom.getByRole('button', { name: 'Decline' }).click();
   await tom.getByLabel('Reason').fill('Wrong dates');
   await tom.getByRole('dialog').getByRole('button', { name: 'Decline' }).click();
-  await expect(tom.getByRole('heading', { name: /closed|no longer works/ })).toBeVisible();
+  await expect(tom.getByRole('heading', { name: 'You declined this request' })).toBeVisible();
   await expect(page.getByText('Reason: Wrong dates')).toBeVisible({ timeout: 10_000 });
   await page.getByRole('button', { name: 'Copy to a new draft' }).click();
   await expect(page.getByLabel('Name of person 1')).toHaveValue('Sam Reyes');
@@ -213,7 +213,7 @@ test('inbox, several documents and scheduling', async ({ browser }) => {
   await expect(page.getByText('2 fields')).toBeVisible();
   await page.getByLabel('Send at a later time').check();
   const at = new Date(Date.now() + 3 * 86_400_000);
-  await page.getByLabel('Send on').fill(new Date(at.getTime() - at.getTimezoneOffset() * 60_000).toISOString().slice(0, 16));
+  await page.getByLabel('Send on').fill(new Date(at.getTime() - at.getTimezoneOffset() * 60_000).toISOString().slice(0, 10)); await page.getByLabel('At', { exact: true }).fill('09:30');
   await page.getByRole('button', { name: 'Schedule' }).click();
   await expect(page.getByText(/Goes out/)).toBeVisible();
   await page.getByRole('button', { name: 'Edit instead' }).click();

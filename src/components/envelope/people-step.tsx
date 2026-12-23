@@ -5,9 +5,11 @@ import { cn } from 'cn';
 import { useCallback, useState } from 'react';
 import { toast } from 'sonner';
 import { PdfBadge } from '@/components/app/doc-table';
-import { selectClass, Switch, useFeature } from '@/components/app/parts';
+import { SelectField, selectClass, Switch, useFeature } from '@/components/app/parts';
 import { useUpload, useUploadTarget } from '@/components/app/upload';
+import { pendingSaves } from '@/components/editor/use-fields';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { api, errorMessage, json } from '@/lib/api';
@@ -31,6 +33,17 @@ export function PeopleStep({ env, d, strict, onChange }: { env: EnvelopeDetailDt
   const { people } = d.draft, ordered = people.some((p) => p.step > 1);
   const change = (key: string, patch: Partial<DraftPerson>) => d.set({ people: people.map((p) => (p.key === key ? { ...p, ...patch } : p)) });
   const empty = (p: DraftPerson) => !p.name.trim() && !p.email.trim() && !p.groupId && (!p.roleName.trim() || (template && p.roleName === 'Signer'));
+  const idOf = (p: DraftPerson) => p.id ?? d.idOf(p.key);
+  const fieldsOf = (p: DraftPerson) => { const id = idOf(p); return id ? env.documents.reduce((n, x) => n + (x.fieldCounts[id] ?? 0), 0) : 0; };
+  const [leaving, setLeaving] = useState<Leaving | null>(null);
+  const remove = (p: DraftPerson) => d.set({ people: tidy(people.filter((x) => x.key !== p.key)) });
+  const setRole = (p: DraftPerson, role: RecipientRole) => change(p.key, { role, ...(role === 'SIGNER' ? {} : { witness: false }), ...(mustAct(role) ? {} : { inPerson: false, emailCode: false, smsCode: false }) });
+  /** Nobody loses fields without being asked what should happen to them. */
+  const leave = (person: DraftPerson, role: RecipientRole | null) => {
+    const count = fieldsOf(person);
+    if (count) return setLeaving({ person, role, count });
+    if (role) setRole(person, role); else remove(person);
+  };
   const add = (more?: Partial<DraftPerson>) => {
     const next = newPerson(ordered ? Math.max(...people.map((p) => p.step)) + 1 : 1, { ...(template ? { roleName: `Person ${people.length + 1}` } : {}), ...more }), spare = people.find(empty);
     d.set({ people: more && spare ? people.map((p) => (p === spare ? { ...p, ...more } : p)) : [...people, next] });
@@ -45,8 +58,11 @@ export function PeopleStep({ env, d, strict, onChange }: { env: EnvelopeDetailDt
     const hits = f === 'name' ? contacts.filter((c) => c.name === value) : f === 'email' ? contacts.filter((c) => c.email === value) : [];
     change(p.key, { [f]: value, ...(hits.length === 1 && f === 'name' && !p.email.trim() ? { email: hits[0]!.email } : {}), ...(hits.length === 1 && f === 'email' && !p.name.trim() ? { name: hits[0]!.name } : {}) });
   }
+  const label = (p: DraftPerson) => (p.groupId ? groups.find((g) => g.id === p.groupId)?.name : p.name.trim() || p.roleName.trim() || p.email.trim()) || 'This person';
   return (
     <div className="space-y-10">
+      <Dialog open={!!leaving} onOpenChange={(o) => !o && setLeaving(null)}><DialogContent><DialogTitle>{leaving && (leaving.role ? `${label(leaving.person)} will not sign any more` : `Remove ${label(leaving.person)}?`)}</DialogTitle><DialogDescription>{leaving && `${label(leaving.person)} has ${plural(leaving.count, 'field')} in this ${template ? 'template' : 'agreement'}.`}</DialogDescription>
+        {leaving && <LeavingForm env={env} d={d} who={leaving} close={() => setLeaving(null)} onChange={onChange} done={() => (leaving.role ? setRole(leaving.person, leaving.role) : remove(leaving.person))} others={people.filter((x) => x.key !== leaving.person.key && x.role === 'SIGNER' && idOf(x)).map((x) => ({ id: idOf(x)!, name: label(x) }))} />}</DialogContent></Dialog>
       <section className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-2xl">Documents</h2>
           {env.documents.length < MAX_ENVELOPE_DOCUMENTS && <div className="flex gap-2">
@@ -79,13 +95,13 @@ export function PeopleStep({ env, d, strict, onChange }: { env: EnvelopeDetailDt
                   {!template && p.roleName && !p.groupId && <p className="text-sm text-muted-foreground sm:col-span-2">{p.roleName}</p>}
                   {p.groupId ? <div className="sm:col-span-2"><p className="flex min-h-11 items-center gap-2 text-sm font-medium"><UsersThreeIcon size={18} />{group?.name ?? 'This group was removed'}</p>{group && <p className="break-words text-xs text-muted-foreground">{group.members.map((m) => m.name).join(', ')}. The first of them to finish counts.</p>}</div>
                     : <>{field('name', 'Name', template ? 'Name (optional)' : 'Name')}{field('email', 'Email', template || p.inPerson ? 'Email (optional)' : 'Email')}</>}
-                  <div><select aria-label={`Role of person ${i + 1}`} value={p.role} onChange={(e) => { const role = e.target.value as RecipientRole; change(p.key, { role, ...(role === 'SIGNER' ? {} : { witness: false }), ...(mustAct(role) ? {} : { inPerson: false, emailCode: false, smsCode: false }) }); }} className={selectClass}>{recipientRole.options.map((r) => <option key={r} value={r}>{ROLE[r].label}</option>)}</select><p className="mt-1 text-xs text-muted-foreground">{ROLE[p.role].hint}</p></div>
+                  <div><select aria-label={`Role of person ${i + 1}`} value={p.role} onChange={(e) => { const role = e.target.value as RecipientRole; if (role === 'SIGNER') setRole(p, role); else leave(p, role); }} className={selectClass}>{recipientRole.options.map((r) => <option key={r} value={r}>{ROLE[r].label}</option>)}</select><p className="mt-1 text-xs text-muted-foreground">{ROLE[p.role].hint}</p></div>
                   <div className="flex items-start gap-3">
                     {ordered && <select aria-label={`Step of person ${i + 1}`} value={p.step} onChange={(e) => change(p.key, { step: Number(e.target.value) })} className={cn(selectClass, 'w-24')}>{people.map((_, n) => <option key={n} value={n + 1}>Step {n + 1}</option>)}</select>}
                     <Button type="button" variant="ghost" className="h-11" aria-expanded={more} aria-label={`More options for person ${i + 1}`} onClick={() => setOpen({ ...open, [p.key]: !more })}>Options<CaretDownIcon className={cn('transition-transform duration-300 ease-enter', more && 'rotate-180')} /></Button>
                   </div>
                 </div>
-                <button aria-label={`Remove person ${i + 1}`} disabled={people.length === 1} onClick={() => d.set({ people: tidy(people.filter((x) => x !== p)) })} className="mt-1 rounded-lg p-2 text-menu hover:bg-well disabled:opacity-35"><TrashIcon size={17} /></button>
+                <button aria-label={`Remove person ${i + 1}`} disabled={people.length === 1} onClick={() => leave(p, null)} className="mt-1 rounded-lg p-2 text-menu hover:bg-well disabled:opacity-35"><TrashIcon size={17} /></button>
               </div>
               {more && <PersonMore errors={d.errors} env={env} person={{ ...p, id: p.id ?? d.idOf(p.key) }} people={people.map((x) => ({ ...x, id: x.id ?? d.idOf(x.key) }))} n={i + 1} inPerson={inPerson} routing={routing} change={(v) => change(p.key, v)} />}
               {show('inPerson') && <p className="text-sm text-destructive">{show('inPerson')}</p>}
@@ -98,6 +114,29 @@ export function PeopleStep({ env, d, strict, onChange }: { env: EnvelopeDetailDt
       </section>
     </div>
   );
+}
+interface Leaving { person: DraftPerson; /** Their new role, or nothing when they are removed. */ role: RecipientRole | null; count: number }
+/** Asks where the fields of someone go who is removed, or who does not sign any more. */
+function LeavingForm({ env, d, who, others, done, close, onChange }: { env: EnvelopeDetailDto; d: DraftState; who: Leaving; others: { id: string; name: string }[]; done: () => void; close: () => void; onChange: (e: EnvelopeDetailDto) => void }) {
+  const [to, setTo] = useState(others[0]?.id ?? ''), [busy, setBusy] = useState(false), id = who.person.id ?? d.idOf(who.person.key);
+  async function go() {
+    setBusy(true);
+    try {
+      await d.flush();
+      for (const x of env.documents.filter((x) => id && x.fieldCounts[id])) {
+        await pendingSaves.get(x.id);
+        const doc = await api<DocumentDetailDto>(`/documents/${x.id}`);
+        const fields = to ? doc.fields.map((f) => (f.recipientId === id ? { ...f, recipientId: to } : f)) : doc.fields.filter((f) => f.recipientId !== id);
+        await api(`/envelopes/${env.id}/documents/${x.id}/fields`, json({ revision: doc.revision, fields }, 'PUT'));
+      }
+      onChange(await api<EnvelopeDetailDto>(`/envelopes/${env.id}`));
+      done(); close();
+    } catch (e) { toast.error(errorMessage(e)); setBusy(false); }
+  }
+  return <div className="space-y-4">
+    <SelectField label={who.count === 1 ? 'What should happen to it?' : 'What should happen to them?'} value={to} onChange={(e) => setTo(e.target.value)}>{others.map((o) => <option key={o.id} value={o.id}>Give {who.count === 1 ? 'it' : 'them'} to {o.name}</option>)}<option value="">Delete {who.count === 1 ? 'the field' : `the ${who.count} fields`}</option></SelectField>
+    <div className="flex justify-end gap-2"><Button variant="outline" disabled={busy} onClick={close}>Go back</Button><Button variant={who.role ? 'default' : 'destructive'} disabled={busy} onClick={() => void go()}>{busy ? 'One moment' : who.role ? 'Change role' : 'Remove'}</Button></div>
+  </div>;
 }
 function MustAccept({ env, doc, onChange }: { env: EnvelopeDetailDto; doc: EnvelopeDetailDto['documents'][number]; onChange: (e: EnvelopeDetailDto) => void }) {
   const [on, setOn] = useState(doc.mustAccept);

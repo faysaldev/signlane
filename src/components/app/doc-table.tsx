@@ -18,7 +18,9 @@ import { fileSize, pages, shortDate } from '@/lib/format';
 import { refreshDocuments, useDocuments } from '@/lib/hooks';
 import { useMe } from '@/lib/hooks';
 import { FolderBar, OrganiseDialog, type Place } from './folders';
+import { titleOf } from './doc-card';
 import { ManyBar } from './many';
+import { SearchBox } from './parts';
 import { useUpload } from './upload';
 
 export function PdfBadge() {
@@ -30,7 +32,7 @@ type Sort = 'name' | 'updatedAt';
 export function DocTable({ pageSize = 6, heading }: { pageSize?: number; heading?: string }) {
   const { pick } = useUpload(), { data: me } = useMe();
   const send = !!me?.workspace.can.includes('send'), mine = (d: DocumentDto) => send && (d.owner.id === me!.id || me!.workspace.can.includes('team'));
-  const [place, setPlace] = useState<Place>({}), [organising, setOrganising] = useState<DocumentDto | null>(null);
+  const [q, setQ] = useState(''), [place, setPlace] = useState<Place>({}), [organising, setOrganising] = useState<DocumentDto | null>(null);
   const [status, setStatus] = useState<'DRAFT' | 'AWAITING' | 'COMPLETED'>();
   const [sort, setSort] = useState<{ by: Sort; dir: 'asc' | 'desc' }>({ by: 'updatedAt', dir: 'desc' });
   const [page, setPage] = useState(1);
@@ -38,7 +40,7 @@ export function DocTable({ pageSize = 6, heading }: { pageSize?: number; heading
   const [deleting, setDeleting] = useState<DocumentDto | null>(null);
   const many = !heading, [chosen, setChosen] = useState<ReadonlyMap<string, DocumentDto>>(new Map()), none = () => setChosen(new Map());
   const flip = (docs: DocumentDto[], on: boolean) => setChosen((c) => { const n = new Map(c); for (const d of docs) if (on) n.set(d.id, d); else n.delete(d.id); return n; });
-  const { data, error, isLoading } = useDocuments({ ...place, status, sort: sort.by, dir: sort.dir, page, pageSize });
+  const { data, error, isLoading } = useDocuments({ ...place, q, status, sort: sort.by, dir: sort.dir, page, pageSize });
   const last = data ? Math.max(1, Math.ceil(data.total / pageSize)) : 1;
   if (page > last) setPage(last); // the last row of the last page was deleted
 
@@ -58,10 +60,11 @@ export function DocTable({ pageSize = 6, heading }: { pageSize?: number; heading
           ))}
         </div>
       </div>
+      {!heading && <SearchBox label="Search my files" value={q} onChange={(v) => { setQ(v); setPage(1); none(); }} />}
       {!heading && <FolderBar kind="DOCUMENT" value={place} onChange={(p) => { setPlace(p); setPage(1); none(); }} />}
       {error && !data ? <div className="rounded-card bg-tile p-10 text-center"><p>{errorMessage(error)}</p><Button variant="outline" className="mt-4" onClick={() => void refreshDocuments()}>Try again</Button></div>
         : isLoading && !data ? <div className="space-y-2" aria-label="Loading">{[0, 1, 2, 3].map((i) => <div key={i} className="h-16 animate-pulse rounded-xl bg-tile" />)}</div>
-        : !data?.items.length ? (
+        : !data?.items.length ? q ? <p role="status" className="rounded-card bg-tile px-6 py-10 text-center text-sm text-muted-foreground">No file matches “{q}”. Try another word from its name or subject.</p> : (
           <div className="group flex flex-col items-center gap-4 rounded-card bg-tile px-6 py-12 text-center">
             <Folder tone="blue" />
             <h3 className="text-xl">{place.folder || place.tag ? 'Nothing here yet' : status === 'COMPLETED' ? 'No signed documents yet' : status === 'DRAFT' ? 'No drafts right now' : status === 'AWAITING' ? 'Nothing is out for signature' : 'Your documents will live here'}</h3>
@@ -78,7 +81,7 @@ export function DocTable({ pageSize = 6, heading }: { pageSize?: number; heading
               {data.items.map((d, i) => (
                 <tr key={d.id} style={{ '--i': i } as React.CSSProperties} className="stagger animate-row transition-colors duration-200 hover:bg-segment! [&>td]:h-17 [&>td]:border-b [&:last-child>td]:border-0">
                   {many && <td className="pl-3"><input type="checkbox" aria-label={`Choose ${d.name}`} checked={chosen.has(d.id)} onChange={(e) => flip([d], e.target.checked)} className="block size-5 accent-[#5c8514]" /></td>}
-                  <td className={cn('pr-3', many ? 'pl-1' : 'pl-4')}><Link href={documentHref(d)} className="flex items-center gap-4 rounded-lg max-sm:gap-3 max-sm:py-2"><PdfBadge /><span className="min-w-0"><span title={d.name} className="block font-medium max-sm:line-clamp-2 max-sm:break-words sm:truncate">{d.name}</span><span className="block truncate text-xs text-muted-foreground">{pages(d.pageCount)}{me && d.owner.id !== me.id && ` · ${d.owner.name}`}{d.tags.length > 0 && ` · ${d.tags.join(', ')}`}</span></span></Link></td>
+                  <td className={cn('pr-3', many ? 'pl-1' : 'pl-4')}><Link href={documentHref(d)} className="flex items-center gap-4 rounded-lg max-sm:gap-3 max-sm:py-2"><PdfBadge /><span className="min-w-0"><span title={titleOf(d)} className="block font-medium max-sm:line-clamp-2 max-sm:break-words sm:truncate">{titleOf(d)}</span><span className="block truncate text-xs text-muted-foreground">{titleOf(d) !== d.name && `${d.name} · `}{pages(d.pageCount)}{me && d.owner.id !== me.id && ` · ${d.owner.name}`}{d.tags.length > 0 && ` · ${d.tags.join(', ')}`}</span></span></Link></td>
                   <td className="hidden md:table-cell"><StatusPill {...documentStatus(d)} className="border-border bg-panel" /></td>
                   <td className="hidden text-muted-foreground xl:table-cell">{fileSize(d.sizeBytes)}</td>
                   <td className="hidden text-muted-foreground sm:table-cell">{shortDate(d.updatedAt)}</td>

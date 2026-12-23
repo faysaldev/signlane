@@ -19,7 +19,7 @@ export const PLANS: Question[] = [
   ['Can I cancel?', 'Yes, at any time on the billing page. You keep the plan until the end of the period you paid for.'],
   ['Can I change the number of people?', 'Yes. Add or remove seats on the billing page. The cost is adjusted for the rest of the period.'],
   ['How do I pay?', 'By card on Stripe’s secure page. We never see or store your card number.'],
-  ['Who do I ask about a payment or a refund?', 'Write to us on the contact page from the email address of your account, and choose “Plans, payments and refunds”.'],
+  ['Who do I ask about a payment or a refund?', 'Write to us on the contact page from the email address of your account, and choose “Plans, payments and refunds”. The page about cancelling and refunds, at the bottom of this site, says how it works.'],
 ];
 export const SIGNERS: Question[] = [
   ['Someone sent me a document. Is the email real?', 'The email names the person who sent the document. If you do not know them or did not expect it, ask them in another way before you open the link.'],

@@ -81,6 +81,10 @@ export const searchQuery = z.strictObject({ q: z.string().trim().min(1).max(200)
 
 export const listQuery = z.strictObject({ q: z.string().trim().max(200).optional(), page: z.coerce.number().int().min(1).max(10_000).default(1), pageSize: z.coerce.number().int().min(1).max(100).default(25) });
 export const contactBody = z.strictObject({ name: line(80).pipe(z.string().min(1, 'Enter a name')), email, company: line(100).default('') });
+/** A list of people from a spreadsheet, with the names of the columns in the first row. */
+export const MAX_CONTACT_ROWS = 2000;
+export const importContactsBody = z.strictObject({ csv: z.string().min(1, 'Choose a CSV file').max(1_000_000) });
+export interface ImportContactsDto { added: number; known: number; skipped: { line: number; reason: string }[] }
 export const groupBody = z.strictObject({
   name: line(60).pipe(z.string().min(1, 'Enter a name')),
   members: z.array(z.strictObject({ name: line(80).pipe(z.string().min(1, 'Enter a name')), email })).min(1, 'Add at least one person').max(20).refine((m) => new Set(m.map((x) => x.email)).size === m.length, 'The same person is in the group twice'),

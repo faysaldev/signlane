@@ -13,7 +13,7 @@ async function check(page: Page, name: string) {
 for (const [label, viewport] of [['desktop', { width: 1440, height: 1000 }], ['phone', { width: 390, height: 844 }]] as const) {
   test(`public pages on ${label}`, async ({ browser }) => {
     const page = await newPage(browser, { viewport, reducedMotion: 'reduce', baseURL: 'http://localhost:3210' });
-    for (const path of ['/', '/login', '/signup', '/forgot-password', '/privacy', '/terms', '/verify', '/pricing', '/faq', '/help', '/contact', '/about', '/security', '/use-cases', '/template-gallery', '/changelog', '/reset-password', '/verify-email', '/invite', '/nope']) {
+    for (const path of ['/', '/login', '/signup', '/forgot-password', '/privacy', '/terms', '/verify', '/pricing', '/faq', '/help', '/contact', '/about', '/security', '/use-cases', '/demo', '/connected-apps', '/compare', '/status', '/refunds', '/template-gallery', '/changelog', '/reset-password', '/verify-email', '/invite', '/nope']) {
       await page.goto(path); await page.waitForTimeout(400);
       if (path === '/') await page.evaluate(async () => { for (let y = 0; y < document.body.scrollHeight; y += 400) { scrollTo(0, y); await new Promise((r) => setTimeout(r, 60)); } scrollTo(0, 0); });
       await page.waitForTimeout(700);

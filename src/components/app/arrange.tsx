@@ -63,6 +63,6 @@ export default function Arrange() {
 /** Draws a page only near the screen, turned the way it will be saved. */
 function Thumb({ url, page, info, rotate }: { url: string; page: number; info: PageInfo; rotate: Turn }) {
   const ref = useRef<HTMLDivElement>(null), [near, setNear] = useState(false), s = displayedSize(info), turned = rotate % 180 !== 0, w = turned ? s.height : s.width, h = turned ? s.width : s.height, width = Math.min(150, (150 * w) / h) * (turned ? h / w : 1);
-  useEffect(() => { const o = new IntersectionObserver(([e]) => setNear(!!e?.isIntersecting), { rootMargin: '400px' }); o.observe(ref.current!); return () => o.disconnect(); }, []);
+  useEffect(() => { const o = new IntersectionObserver((all) => { const e = all.at(-1); setNear(!!e?.isIntersecting); }, { rootMargin: '400px' }); o.observe(ref.current!); return () => o.disconnect(); }, []);
   return <div ref={ref} className="flex h-44 items-center justify-center overflow-hidden rounded-2xl bg-segment">{near && <Document file={url} options={pdfOptions} loading="" error=""><div className="shadow-soft transition-transform duration-300 ease-enter" style={{ transform: `rotate(${rotate}deg)` }}><Page pageNumber={page} width={width} renderTextLayer={false} renderAnnotationLayer={false} loading="" /></div></Document>}</div>;
 }

@@ -2,6 +2,7 @@
 import { type Block, headingDoc, plainDoc, type PriceItem, type PricingBlock, type ProductDto, type ProposalContent, proposalContent, type ProposalDetailDto, qty } from '@/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, api, errorMessage } from '@/lib/api';
+import { CALC_EXAMPLES } from './extras';
 
 const id = () => crypto.randomUUID();
 export const newItem = (more: Partial<PriceItem> = {}): PriceItem => ({ id: id(), productId: null, name: '', description: '', unit: '', price: 0, quantity: 100, listPrice: null, tiers: [], discount: 0, tax: 0, every: 'once', optional: false, choice: '', on: true, editable: false, min: 100, max: 10_000, ...more });
@@ -10,7 +11,7 @@ export const itemFrom = (p: ProductDto, all: ProductDto[]): PriceItem => { const
 export const newBlock: Record<Exclude<Block['type'], 'image'>, () => Block> = {
   text: () => ({ id: id(), type: 'text', doc: plainDoc('') }), pricing: (): PricingBlock => ({ id: id(), type: 'pricing', title: 'Prices', items: [newItem()], discount: 0 }),
   table: () => ({ id: id(), type: 'table', header: true, rows: [['', '', ''], ['', '', ''], ['', '', '']] }), video: () => ({ id: id(), type: 'video', url: '', title: '' }), pagebreak: () => ({ id: id(), type: 'pagebreak' }), embed: () => ({ id: id(), type: 'embed', url: '', title: '' }),
-  calculator: () => ({ id: id(), type: 'calculator', title: 'What this could save you', inputs: [{ id: id(), label: 'Hours spent on this each week', value: 500, max: 4000, unit: 'hours' }, { id: id(), label: 'Cost of one hour', value: 4000, max: 20_000, unit: '' }], results: [{ label: 'Cost in a year', formula: 'A * B * 52', show: 'money' }] }),
+  calculator: () => { const { title, inputs, results } = CALC_EXAMPLES[0]!; return { id: id(), type: 'calculator', title, inputs: inputs.map((i) => ({ ...i, id: id() })), results: structuredClone(results) }; },
   columns: () => ({ id: id(), type: 'columns', columns: [[{ id: id(), type: 'text', doc: headingDoc(3, 'First', '') }], [{ id: id(), type: 'text', doc: headingDoc(3, 'Second', '') }]] }),
 };
 /** A copy needs its own ids, or two blocks would share comments and choices. */

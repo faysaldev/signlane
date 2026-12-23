@@ -40,9 +40,17 @@ const prefsShape = z.strictObject({
   startHidden: z.boolean(),
   /** Keys without Ctrl, such as "?". Some people press them by accident or use speech input. */
   shortcuts: z.boolean(),
+  /** What to read when signing: the signing pages and the emails that ask for a signature. Empty means the sender decides. */
+  language: z.enum(['', 'en', 'es', 'fr', 'de', 'pt', 'bn']),
+  /** Dates and times in the app. Empty means the device decides. */
+  timezone: z.string().max(64).refine((z) => { try { return !z || !!new Intl.DateTimeFormat('en', { timeZone: z }); } catch { return false; } }, 'Choose a time zone from the list'),
+  /** Emails about what this person sent: signed, declined, expired, questions. */
+  emailUpdates: z.boolean(),
+  /** Emails from the team: approvals and mentions. */
+  emailTeam: z.boolean(),
 });
 export type Prefs = z.infer<typeof prefsShape>;
-export const DEFAULT_PREFS: Prefs = { theme: 'light', pins: [], favourites: [], startHidden: false, shortcuts: true };
+export const DEFAULT_PREFS: Prefs = { theme: 'light', pins: [], favourites: [], startHidden: false, shortcuts: true, language: '', timezone: '', emailUpdates: true, emailTeam: true };
 export const updatePrefsBody = prefsShape.partial();
 export interface StartDto { signature: boolean; document: boolean; sent: boolean; template: boolean; team: boolean }
 
@@ -136,7 +144,7 @@ export const saveFieldsBody = z.strictObject({
     .max(MAX_FIELDS)
     .refine((f) => new Set(f.map((x) => x.id)).size === f.length, 'Field ids must be unique'),
 });
-export const finalizeBody = z.strictObject({ revision: z.number().int().min(0) });
+export const finalizeBody = z.strictObject({ revision: z.number().int().min(0), /** They ticked that they sign electronically. */ consent: z.literal(true).optional() });
 
 export const signatureKind = z.enum(['SIGNATURE', 'INITIALS', 'STAMP', 'DRAWING']);
 export type SignatureKind = z.infer<typeof signatureKind>;
@@ -146,6 +154,11 @@ export const createSignatureBody = z.strictObject({
   /** PNG or JPEG bytes, base64 without a data: prefix. */
   image: z.base64().min(1).max(4_000_000),
 });
+
+const signatureName = line(40);
+export const saveSignatureBody = createSignatureBody.extend({ name: signatureName.default('') });
+/** One of each kind can be the one that is used first. */
+export const updateSignatureBody = z.strictObject({ name: signatureName.optional(), isDefault: z.boolean().optional() });
 
 export function isFieldFilled(f: { type: FieldType; value: string | null; signatureId: string | null }): boolean {
   if (f.type === 'CHECKBOX') return true;
@@ -166,10 +179,10 @@ export interface UserDto {
 export interface DocumentDto {
   id: string; name: string; status: DocumentStatus; pageCount: number; sizeBytes: number;
   createdAt: string; updatedAt: string; completedAt: string | null; error: string | null;
-  envelope: { id: string; status: EnvelopeStatus } | null;
+  envelope: { id: string; title: string; status: EnvelopeStatus } | null;
   folderId: string | null; tags: string[]; owner: { id: string; name: string };
 }
 export interface DocumentDetailDto extends DocumentDto { revision: number; pages: PageInfo[]; fields: FieldInput[]; signatures: SignatureDto[]; originalSha256: string; finalSha256: string | null }
 export interface DocumentListDto { items: DocumentDto[]; total: number; page: number; pageSize: number; counts: { all: number; draft: number; awaiting: number; completed: number } }
-export interface SignatureDto { id: string; kind: SignatureKind; method: 'DRAW' | 'TYPE' | 'UPLOAD'; url: string; width: number; height: number; createdAt: string }
+export interface SignatureDto { id: string; kind: SignatureKind; method: 'DRAW' | 'TYPE' | 'UPLOAD'; url: string; width: number; height: number; createdAt: string; /** Only for signatures in someone's own account. */ name?: string; isDefault?: boolean }
 export interface ApiErrorDto { error: { code: string; message: string; fields?: Record<string, string> } }

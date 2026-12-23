@@ -10,13 +10,14 @@ import { Button } from '@/components/ui/button';
 import { downloadFile, errorMessage, fileBlobUrl } from '@/lib/api';
 import { shortDate } from '@/lib/format';
 import { refreshDocuments } from '@/lib/hooks';
+import { useFile } from '@/lib/use-file';
 import { goToPage, PagesView, ZoomBar } from './pages';
 
 export function Signed({ doc, fresh }: { doc: DocumentDetailDto; fresh: boolean }) {
-  const [url, setUrl] = useState<string>();
+  const file = useFile(`final:${doc.id}`, (p) => fileBlobUrl(doc.id, 'final', p));
   const [page, setPage] = useState(1), [zoom, setZoom] = useState(1);
   const scroller = useRef<HTMLDivElement>(null);
-  useEffect(() => { let on = true; fileBlobUrl(doc.id, 'final').then((u) => on && setUrl(u), (e) => toast.error(errorMessage(e))); if (fresh) void refreshDocuments(); return () => { on = false; }; }, [doc.id, fresh]);
+  useEffect(() => { if (fresh) void refreshDocuments(); }, [doc.id, fresh]);
   const get = (kind: 'original' | 'final') => downloadFile(doc.id, kind).catch((e) => toast.error(errorMessage(e)));
   return (
     <div className="flex h-full flex-col">
@@ -29,7 +30,7 @@ export function Signed({ doc, fresh }: { doc: DocumentDetailDto; fresh: boolean 
         <div className="relative flex flex-wrap items-center gap-2"><HelpButton className="shrink-0 rounded-lg p-2 hover:bg-segment" /><AiButton documentId={doc.id} name={doc.name} kinds={['summary', 'ask', 'contract', 'risks', 'review']} envelopeId={doc.envelope?.id} /><Button variant="outline" onClick={() => get('original')}>Original</Button><Button onClick={() => get('final')}><DownloadSimpleIcon />Download signed PDF</Button></div>
       </div>
       <div className="relative flex min-h-0 flex-1">
-        {url ? <PagesView url={url} pages={doc.pages} zoom={zoom} onPage={setPage} scroller={scroller} /> : <div className="flex-1 animate-pulse bg-segment" />}
+        <PagesView file={file} pages={doc.pages} zoom={zoom} onPage={setPage} scroller={scroller} />
         <div className="absolute bottom-4 left-1/2 -translate-x-1/2"><ZoomBar zoom={zoom} setZoom={setZoom} page={page} count={doc.pageCount} go={(n) => goToPage(scroller, n)} /></div>
       </div>
       <details className="border-t px-6 py-3 text-xs text-muted-foreground"><summary className="cursor-pointer rounded">File fingerprints (SHA-256)</summary><dl className="mt-2 grid gap-1 break-all font-mono sm:grid-cols-[6rem_1fr]"><dt>Original</dt><dd>{doc.originalSha256}</dd><dt>Signed</dt><dd>{doc.finalSha256}</dd></dl></details>

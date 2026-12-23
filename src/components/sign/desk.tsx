@@ -17,6 +17,7 @@ import { PreviewEnd } from '@/components/envelope/preview-end';
 import { api, ApiError, cachedBlobUrl, errorMessage, fileBlobUrl, json, uploadFile } from '@/lib/api';
 import { useDate, useLang, useT } from '@/lib/lang';
 import { hold, unreachable } from '@/lib/offline';
+import { useFile } from '@/lib/use-file';
 import { Ask } from './ask';
 import { AskAi } from './ask-ai';
 import { LanguagePicker } from './language-picker';
@@ -49,7 +50,7 @@ export function Desk({ id, view: source, refresh, handBack, setLang, preview }: 
   const titleOf = (f: FieldInput) => (f.type === 'RADIO' ? f.options.group || t('Choose one') : nameOf(f));
   const env = view.envelope!, { role } = view.recipient;
   const [docAt, setDocAt] = useState(0), doc = view.documents[docAt]!;
-  const [url, setUrl] = useState<string>(), [page, setPage] = useState(1), [zoom, setZoom] = useState(1);
+  const file = useFile(`${preview ? 'preview' : 'sign'}:${id}:${doc.id}`, (p) => (preview ? fileBlobUrl(doc.id, 'original', p) : cachedBlobUrl(`sign:${id}:${doc.id}`, async () => (await api<{ url: string }>(`/sign/${id}/documents/${doc.id}/file?kind=original`)).url, p))), [page, setPage] = useState(1), [zoom, setZoom] = useState(1);
   const [active, setActive] = useState<string | null>(null), [asking, setAsking] = useState<SignatureKind | null>(null);
   const [dialog, setDialog] = useState<'decline' | 'reassign' | null>(null), [busy, setBusy] = useState(false);
   const [made, setMade] = useState<SignatureDto[]>([]);
@@ -88,7 +89,7 @@ export function Desk({ id, view: source, refresh, handBack, setLang, preview }: 
   const put = (key: string, a: Partial<Answer>) => { setWarn(''); change({ [key]: { ...NONE, ...a } }); };
   const choose = (m: Mine) => change(Object.fromEntries(group(m).map((g) => [g.key, { ...NONE, value: g === m ? 'true' : null }])));
 
-  useEffect(() => { let on = true; setUrl(undefined); setPage(1); (preview ? fileBlobUrl(doc.id, 'original') : cachedBlobUrl(`sign:${id}:${doc.id}`, async () => (await api<{ url: string }>(`/sign/${id}/documents/${doc.id}/file?kind=original`)).url)).then((u) => on && setUrl(u), (e) => toast.error(t(errorMessage(e)))); return () => { on = false; }; }, [id, doc.id, !!preview]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => setPage(1), [doc.id]);
   // Bring the active field into view, also when its document is still loading.
   useEffect(() => {
     if (!active) return;
@@ -100,7 +101,7 @@ export function Desk({ id, view: source, refresh, handBack, setLang, preview }: 
     };
     frame = requestAnimationFrame(seek);
     return () => cancelAnimationFrame(frame);
-  }, [active, url]);
+  }, [active, doc.id]);
 
   // Documents to accept come after the fields, one at a time.
   const accepting = view.consented && !now && !missing.length ? unread : undefined, read = (d: { id: string; pages: unknown[] }) => d.pages.length === 1 || seen.includes(d.id);
@@ -185,29 +186,8 @@ export function Desk({ id, view: source, refresh, handBack, setLang, preview }: 
         {!preview && <LanguagePicker set={setLang} />}
         {!preview && mustAct(role) && <DropdownMenu><DropdownMenuTrigger aria-label={t('More actions')} className="rounded-lg p-2.5 hover:bg-segment"><DotsThreeIcon size={20} weight="bold" /></DropdownMenuTrigger><DropdownMenuContent align="end">{!view.recipient.inPerson && <DropdownMenuItem onSelect={() => setDialog('reassign')}><UserSwitchIcon />{t('Ask someone else')}</DropdownMenuItem>}<DropdownMenuItem variant="destructive" onSelect={() => setDialog('decline')}><XCircleIcon />{t('Decline')}</DropdownMenuItem></DropdownMenuContent></DropdownMenu>}
       </header>
-      {view.test && <p className="bg-warn-soft px-4 py-1.5 text-center text-sm text-warn">{t('This is a test. It has no legal effect.')}</p>}
-      {view.documents.length > 1 && <div role="group" aria-label={t('Documents')} className="flex gap-1 overflow-x-auto border-b bg-panel p-2 sm:px-5">{view.documents.map((d, i) => <button key={d.id} aria-pressed={i === docAt} onClick={() => { setActive(null); setDocAt(i); }} className={cn('flex h-9 max-w-52 shrink-0 items-center gap-2 rounded-lg px-3 text-sm', i === docAt ? 'bg-segment font-medium' : 'text-menu hover:bg-tile')}><span className="truncate">{d.name}</span>{(d.mustAccept || mine.some((m) => m.doc === i && m.field.required)) && !missing.some((m) => m.doc === i) && (!d.mustAccept || accepted.includes(d.id)) && <CheckIcon size={13} weight="bold" className="shrink-0 text-good" aria-label={t('Done')} />}</button>)}</div>}
-      {env.message && <details className="border-b bg-panel px-4 py-2 text-sm sm:px-6" open={!view.consented || undefined}><summary className="cursor-pointer rounded text-menu">{t('Message from {sender}', { sender: env.sender })}</summary><p className="max-h-32 overflow-y-auto whitespace-pre-line pt-1">{env.message}</p></details>}
-      {view.witness.of && <p className="border-b bg-tile px-4 py-2 text-center text-sm sm:px-6">{t('You are the witness of {name}. Sign only if you saw them sign.', { name: view.witness.of })}</p>}
-      <div className="relative flex min-h-0 flex-1">
-        {url ? <PagesView key={doc.id} url={url} pages={doc.pages} zoom={zoom} onPage={(n) => { setPage(n); if (n === doc.pages.length) setSeen((x) => (x.includes(doc.id) ? x : [...x, doc.id])); }} scroller={scroller} text overlay={(n, size) => <>
-          {doc.filled.filter((f) => f.page === n).map((f) => <div key={f.id} className="absolute" role="img" aria-label={`${nameOf(f)}: ${isImage(f) ? t('signed') : f.type === 'DATE' ? formatDateValue(f.value!) : f.type === 'CHECKBOX' || f.type === 'RADIO' ? t('chosen') : f.value}`} style={{ left: `${f.xPct}%`, top: `${f.yPct}%`, width: `${f.wPct}%`, height: `${f.hPct}%` }}><FieldContent field={f} width={(f.wPct / 100) * size.width} height={(f.hPct / 100) * size.height} signature={f.signatureId ? signatures.get(f.signatureId) : undefined} /></div>)}
-          {mine.filter((m) => m.doc === docAt && m.field.page === n).map((m) => {
-            const f = m.field, a = answer(m), done = ok(m) || automatic(f), on = !!now && group(now).includes(m), first = group(m)[0] === m;
-            return (
-              <button key={f.id} data-key={m.key} data-field={f.type} onClick={() => press(m)} disabled={automatic(f)} aria-pressed={f.type === 'RADIO' || f.type === 'CHECKBOX' ? a.value === 'true' : undefined} aria-label={`${f.type === 'RADIO' ? `${titleOf(f)}: ` : ''}${nameOf(f)}, ${t(done ? 'filled in' : f.required ? 'required' : 'optional')}`}
-                className={cn('group/field absolute flex -translate-x-1/2 -translate-y-1/2 items-center justify-center outline-none', on && 'z-10')}
-                // Small fields get a larger area to press; the part people see keeps its exact size.
-                style={{ left: `${f.xPct + f.wPct / 2}%`, top: `${f.yPct + f.hPct / 2}%`, width: `max(24px, ${f.wPct}cqw)`, height: `max(24px, ${f.hPct}cqh)` }}>
-                <span className={cn('relative block shrink-0 rounded-[3px] outline-2 outline-offset-1 transition-[background-color,box-shadow] duration-200 group-focus-visible/field:ring-4 group-focus-visible/field:ring-ring/50', on ? 'shadow-lift outline-ring' : done ? 'outline-transparent' : 'outline-dashed outline-ring', !done && (f.required ? 'bg-primary/45' : 'bg-primary/20'))} style={{ width: `${f.wPct}cqw`, height: `${f.hPct}cqh` }}>
-                {on && first && !done && <span className="absolute bottom-full left-0 mb-1.5 animate-enter whitespace-nowrap rounded-md bg-foreground px-2 py-0.5 text-xs text-background">{f.type === 'SIGNATURE' || f.type === 'INITIALS' ? t('Sign here') : titleOf(f)}</span>}
-                <FieldContent field={{ ...f, ...a }} width={(f.wPct / 100) * size.width} height={(f.hPct / 100) * size.height} signature={a.signatureId ? signatures.get(a.signatureId) : undefined} hint={automatic(f) ? '' : nameOf(f)} /></span>
-              </button>
-            );
-          })}</>} /> : <div className="flex-1 animate-pulse bg-segment" aria-label={t('Loading')} />}
-        <div className="absolute bottom-4 left-1/2 z-20 -translate-x-1/2"><ZoomBar zoom={zoom} setZoom={setZoom} page={page} count={doc.pages.length} go={(n) => goToPage(scroller, n)} /></div>
-      </div>
-      <section ref={panel} aria-label={t('Your next step')} className="border-t bg-raised px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4 shadow-lift sm:px-6">
+      {/* First in the reading order, so nobody has to pass every field on the page to reach it. Shown at the bottom. */}
+      <section ref={panel} aria-label={t('Your next step')} className="order-last border-t bg-raised px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4 shadow-lift sm:px-6">
         <div className="mx-auto max-w-3xl">
           {!mustAct(role) ? <p className="text-center text-sm text-muted-foreground">{t('You received this to read. There is nothing for you to sign.')}</p>
             : !view.consented ? <Consent busy={busy} agree={consent} />
@@ -232,11 +212,33 @@ export function Desk({ id, view: source, refresh, handBack, setLang, preview }: 
                 : view.witness.needed ? <form noValidate onSubmit={(e) => { e.preventDefault(); void finish(); }} className="animate-enter space-y-3"><div><h2 className="text-base">{t('Who is your witness?')}</h2><p className="text-sm text-muted-foreground">{t('They sign after you. Choose someone who sees you sign and has no part in this agreement.')}</p></div>
                   <div className="flex flex-wrap items-start gap-3">{([['name', 'Name of your witness'], ['email', 'Email of your witness']] as const).map(([f, label]) => <div key={f} className="min-w-0 flex-1 basis-40"><Input aria-label={t(label)} placeholder={t(label)} type={f === 'email' ? 'email' : 'text'} autoComplete="off" value={witness[f]} aria-invalid={!!witnessNote[f]} aria-describedby={witnessNote[f] ? `witness-${f}` : undefined} onChange={(e) => { setWitness({ ...witness, [f]: e.target.value }); setWitnessNote({}); }} className="h-11 text-base md:text-base" />{witnessNote[f] && <p id={`witness-${f}`} role="alert" className="mt-1.5 text-sm text-destructive">{witnessNote[f]}</p>}</div>)}
                     <Button type="submit" size="lg" disabled={busy}>{t(busy ? 'Signing' : 'Finish and sign')}</Button></div></form>
-                : <div className="flex animate-enter flex-wrap items-center justify-between gap-3"><p className="text-sm">{view.documents.length > 1 ? t('Everything is filled in. Finish to sign all {count} documents.', { count: view.documents.length }) : t('Everything is filled in. Finish to sign this document.')}</p><Button size="lg" disabled={busy} onClick={finish}>{t(busy ? 'Signing' : 'Finish and sign')}</Button></div>}
+                : <div className="flex animate-enter flex-wrap items-center justify-between gap-3"><p className="text-sm">{view.documents.length > 1 ? t('Everything is filled in. Finish to sign all {count} documents.', { count: view.documents.length }) : t('Everything is filled in. Finish to sign this document.')}</p><Button size="lg" disabled={busy || !!file.error} onClick={finish}>{t(busy ? 'Signing' : 'Finish and sign')}</Button></div>}
               {!view.recipient.inPerson && <p role="status" className={cn('min-h-4 text-xs', kept === 'failed' ? 'text-destructive' : 'text-muted-foreground')}>{kept === 'saved' ? t('Saved. You can finish later from the link in your email.') : kept === 'failed' ? t('Not saved yet. We keep trying.') : ''}</p>}
             </div>}
         </div>
       </section>
+      {view.test && <p className="bg-warn-soft px-4 py-1.5 text-center text-sm text-warn">{t('This is a test. It has no legal effect.')}</p>}
+      {view.documents.length > 1 && <div role="group" aria-label={t('Documents')} className="flex gap-1 overflow-x-auto border-b bg-panel p-2 sm:px-5">{view.documents.map((d, i) => <button key={d.id} aria-pressed={i === docAt} onClick={() => { setActive(null); setDocAt(i); }} className={cn('flex h-9 max-w-52 shrink-0 items-center gap-2 rounded-lg px-3 text-sm', i === docAt ? 'bg-segment font-medium' : 'text-menu hover:bg-tile')}><span className="truncate">{d.name}</span>{(d.mustAccept || mine.some((m) => m.doc === i && m.field.required)) && !missing.some((m) => m.doc === i) && (!d.mustAccept || accepted.includes(d.id)) && <CheckIcon size={13} weight="bold" className="shrink-0 text-good" aria-label={t('Done')} />}</button>)}</div>}
+      {env.message && <details className="border-b bg-panel px-4 py-2 text-sm sm:px-6" open={!view.consented || undefined}><summary className="cursor-pointer rounded text-menu">{t('Message from {sender}', { sender: env.sender })}</summary><p className="max-h-32 overflow-y-auto whitespace-pre-line pt-1">{env.message}</p></details>}
+      {view.witness.of && <p className="border-b bg-tile px-4 py-2 text-center text-sm sm:px-6">{t('You are the witness of {name}. Sign only if you saw them sign.', { name: view.witness.of })}</p>}
+      <div className="relative flex min-h-0 flex-1">
+        <PagesView key={doc.id} file={file} pages={doc.pages} zoom={zoom} onPage={(n) => { setPage(n); if (n === doc.pages.length) setSeen((x) => (x.includes(doc.id) ? x : [...x, doc.id])); }} scroller={scroller} text overlay={(n, size) => <>
+          {doc.filled.filter((f) => f.page === n).map((f) => <div key={f.id} className="absolute" role="img" aria-label={`${nameOf(f)}: ${isImage(f) ? t('signed') : f.type === 'DATE' ? formatDateValue(f.value!) : f.type === 'CHECKBOX' || f.type === 'RADIO' ? t('chosen') : f.value}`} style={{ left: `${f.xPct}%`, top: `${f.yPct}%`, width: `${f.wPct}%`, height: `${f.hPct}%` }}><FieldContent field={f} width={(f.wPct / 100) * size.width} height={(f.hPct / 100) * size.height} signature={f.signatureId ? signatures.get(f.signatureId) : undefined} /></div>)}
+          {mine.filter((m) => m.doc === docAt && m.field.page === n).map((m) => {
+            const f = m.field, a = answer(m), done = ok(m) || automatic(f), on = !!now && group(now).includes(m), first = group(m)[0] === m;
+            return (
+              <button key={f.id} data-key={m.key} data-field={f.type} onClick={() => press(m)} disabled={automatic(f)} aria-pressed={f.type === 'RADIO' || f.type === 'CHECKBOX' ? a.value === 'true' : undefined} aria-label={`${f.type === 'RADIO' ? `${titleOf(f)}: ` : ''}${nameOf(f)}, ${t(done ? 'filled in' : f.required ? 'required' : 'optional')}`}
+                className={cn('group/field absolute flex -translate-x-1/2 -translate-y-1/2 items-center justify-center outline-none', on && 'z-10')}
+                // Small fields get a larger area to press; the part people see keeps its exact size.
+                style={{ left: `${f.xPct + f.wPct / 2}%`, top: `${f.yPct + f.hPct / 2}%`, width: `max(24px, ${f.wPct}cqw)`, height: `max(24px, ${f.hPct}cqh)` }}>
+                <span className={cn('relative block shrink-0 rounded-[3px] outline-2 outline-offset-1 transition-[background-color,box-shadow] duration-200 group-focus-visible/field:ring-4 group-focus-visible/field:ring-ring/50', on ? 'shadow-lift outline-ring' : done ? 'outline-transparent' : 'outline-dashed outline-ring', !done && (f.required ? 'bg-primary/45' : 'bg-primary/20'))} style={{ width: `${f.wPct}cqw`, height: `${f.hPct}cqh` }}>
+                {on && first && !done && <span className="absolute bottom-full left-0 mb-1.5 animate-enter whitespace-nowrap rounded-md bg-foreground px-2 py-0.5 text-xs text-background">{f.type === 'SIGNATURE' || f.type === 'INITIALS' ? t('Sign here') : titleOf(f)}</span>}
+                <FieldContent field={{ ...f, ...a }} width={(f.wPct / 100) * size.width} height={(f.hPct / 100) * size.height} signature={a.signatureId ? signatures.get(a.signatureId) : undefined} hint={automatic(f) ? '' : nameOf(f)} /></span>
+              </button>
+            );
+          })}</>} />
+        <div className="absolute bottom-4 left-1/2 z-20 -translate-x-1/2"><ZoomBar zoom={zoom} setZoom={setZoom} page={page} count={doc.pages.length} go={(n) => goToPage(scroller, n)} /></div>
+      </div>
       <SignatureDialogFor kind={asking ?? 'SIGNATURE'} open={!!asking} focusAfter={control} onOpenChange={(o) => !o && setAsking(null)} source={{ name: view.recipient.name, saved: [...made, ...view.saved], note: 'It is used for this request only.', create: async (body) => {
         const here = (): SignatureDto => ({ id: crypto.randomUUID(), kind: body.kind, method: body.method, url: localPicture(body.image), width: 0, height: 0, createdAt: new Date().toISOString() });
         if (preview) return here();

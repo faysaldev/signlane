@@ -8,6 +8,7 @@ import { Folder } from '@/components/art/folder';
 import { Button } from '@/components/ui/button';
 import { api, ApiError, errorMessage } from '@/lib/api';
 import { Editor } from './editor';
+import { EditorSkeleton } from './skeleton';
 import { Signed } from './signed';
 import { pendingSaves } from './use-fields';
 
@@ -21,7 +22,7 @@ export default function DocumentScreen({ id }: { id: string }) {
   const wasProcessing = useRef(false);
   if (doc?.status === 'PROCESSING') wasProcessing.current = true;
   if (error && !doc) return <div className="flex h-full flex-col items-center justify-center gap-4 p-6 text-center"><Folder tone="blue" /><h1 className="text-2xl">{error instanceof ApiError && error.status === 404 ? 'We could not find this document' : errorMessage(error)}</h1><Button asChild><Link href="/dashboard">Back to overview</Link></Button></div>;
-  if (!doc || envelope) return <div className="h-full animate-pulse bg-tile" aria-label="Loading" />;
+  if (!doc || envelope) return <EditorSkeleton />;
   if (doc.status === 'PROCESSING') return <div role="status" className="group flex h-full flex-col items-center justify-center gap-5 p-6 text-center"><Folder tone="teal" className="animate-pulse" /><h1 className="text-2xl">Making your signed PDF</h1><p className="text-muted-foreground">This usually takes a few seconds.</p></div>;
   if (doc.status === 'COMPLETED') return <Signed doc={doc} fresh={wasProcessing.current} />;
   return <Editor key={`${doc.status}-${doc.revision}`} doc={doc} reload={() => mutate()} />;

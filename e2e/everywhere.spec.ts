@@ -78,7 +78,7 @@ test('a request cancelled while someone was offline says so', async ({ browser }
   await phone.getByRole('button', { name: 'Sign', exact: true }).click(); await drawSignature(phone); await phone.getByRole('button', { name: 'Finish and sign' }).click(); await expect(phone.getByRole('heading', { name: 'Signed on this device' })).toBeVisible();
   await post(page, 'POST', `/envelopes/${id}/void`, { reason: 'Wrong price' }); await phone.context().setOffline(false);
   await expect(phone.getByRole('heading', { name: 'We could not send your answers' })).toBeVisible({ timeout: 15_000 }); await expect(phone.getByText('Nothing was signed.')).toBeVisible(); await shot(phone, 'offline-cancelled'); await check(phone, 'cancelled while offline');
-  await phone.getByRole('button', { name: 'Open the request' }).click(); await expect(phone.getByRole('heading', { name: /This request is closed|This link no longer works|Open this from your email/ })).toBeVisible();
+  await phone.getByRole('button', { name: 'Open the request' }).click(); await expect(phone.getByRole('heading', { name: /This request is closed|This request was cancelled|Open this from your email/ })).toBeVisible();
 });
 
 test('a signature drawn offline is saved when the connection is back', async ({ browser }) => {

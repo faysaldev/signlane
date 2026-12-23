@@ -1,13 +1,14 @@
 'use client';
 import { type Feature, FEATURE_TEXT, featureVerb, type Permission } from '@/shared';
-import { LockSimpleIcon } from '@phosphor-icons/react';
+import { LockSimpleIcon, MagnifyingGlassIcon } from '@phosphor-icons/react';
 import { cn } from 'cn';
 import Link from 'next/link';
-import { type ComponentProps, type ReactNode, useId, useState } from 'react';
+import { type ComponentProps, type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Folder } from '@/components/art/folder';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { errorMessage } from '@/lib/api';
 import { useMe } from '@/lib/hooks';
@@ -26,6 +27,12 @@ export function SelectField({ label, hint, className, children, ...props }: Comp
 }
 export function Switch({ children, className, ...props }: ComponentProps<'input'>) {
   return <label className={cn('flex cursor-pointer items-center gap-2.5 text-sm', className)}><input type="checkbox" role="switch" className="peer sr-only" {...props} /><span aria-hidden className="relative h-6 w-10 shrink-0 rounded-full bg-[#85857d] transition-colors duration-200 after:absolute after:left-0.5 after:top-0.5 after:size-5 after:rounded-full after:bg-raised after:shadow-soft after:transition-transform after:duration-200 after:ease-enter peer-checked:bg-ring peer-checked:after:translate-x-4 peer-focus-visible:ring-[3px] peer-focus-visible:ring-ring/50 peer-disabled:opacity-50" />{children}</label>;
+}
+/** Search inside one list. It waits until someone stops typing before it asks. */
+export function SearchBox({ label, value, onChange, className }: { label: string; value: string; onChange: (v: string) => void; className?: string }) {
+  const [text, setText] = useState(value), latest = useRef(onChange); latest.current = onChange;
+  useEffect(() => { if (text.trim() === value) return; const t = setTimeout(() => latest.current(text.trim()), 250); return () => clearTimeout(t); }, [text, value]);
+  return <div className={cn('relative w-full max-w-sm', className)}><MagnifyingGlassIcon size={16} aria-hidden className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-menu" /><Input type="search" aria-label={label} placeholder={label} maxLength={100} value={text} onChange={(e) => setText(e.target.value)} className="pl-9" /></div>;
 }
 /** On a narrow screen the chosen tab can sit outside the part you see. Only the row itself scrolls. */
 const intoView = (e: HTMLElement | null) => { const row = e?.parentElement; if (e && row && row.scrollWidth > row.clientWidth) row.scrollLeft = e.offsetLeft - row.offsetLeft - (row.clientWidth - e.clientWidth) / 2; };

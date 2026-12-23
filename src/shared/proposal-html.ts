@@ -53,7 +53,7 @@ export const CALC_NOTE = 'An example with estimated numbers. It is not part of t
 export function blockHtml(b: Block, o: RenderOptions): string {
   switch (b.type) {
     case 'text': return textHtml(b.doc as { content: TextNode[] }, o.variables);
-    case 'image': return o.assets[b.assetId] ? `<img src="${escapeHtml(o.assets[b.assetId]!)}" alt="${escapeHtml(fillVariables(b.alt, o.variables))}" style="width:${b.width}%">` : '';
+    case 'image': { if (!o.assets[b.assetId]) return ''; const img = `<img src="${escapeHtml(o.assets[b.assetId]!)}" alt="${escapeHtml(fillVariables(b.alt, o.variables))}" style="width:${b.width}%">`, caption = b.caption?.trim(); return caption ? `<figure class="pp-figure">${img}<figcaption>${escapeHtml(fillVariables(caption, o.variables))}</figcaption></figure>` : img; }
     case 'video': return b.url ? `<p class="pp-video"><a href="${escapeHtml(b.url)}" target="_blank" rel="noopener noreferrer nofollow">${escapeHtml(describeVideo(b, o.variables))}</a></p>` : '';
     case 'table': { const cell = (t: string, tag: string) => `<${tag}>${escapeHtml(fillVariables(t, o.variables)).replace(/\n/g, '<br>')}</${tag}>`; const [first, ...rest] = b.rows; return `<table class="pp-table">${b.header ? `<thead><tr>${first!.map((t) => cell(t, 'th')).join('')}</tr></thead>` : ''}<tbody>${(b.header ? rest : b.rows).map((r) => `<tr>${r.map((t) => cell(t, 'td')).join('')}</tr>`).join('')}</tbody></table>`; }
     case 'columns': return `<div class="pp-columns">${b.columns.map((c) => `<div>${c.map((x) => blockHtml(x, o)).join('')}</div>`).join('')}</div>`;
@@ -81,6 +81,7 @@ export const PROPOSAL_CSS = `
 .pp strong{font-weight:600}.pp a{color:var(--pp-accent);text-decoration:underline}
 .pp blockquote{margin:1em 0;padding:1em 1.25em;background:#f6f6f3;border-radius:14px}.pp blockquote p:last-child{margin:0}
 .pp hr{border:0;border-top:1px solid #dededa;margin:1.6em 0}
+.pp .pp-figure{margin:.6em 0 1.2em;break-inside:avoid}.pp .pp-figure img{margin:0}.pp .pp-figure figcaption{margin-top:.5em;font-size:.85em;opacity:.75}
 .pp img{display:block;max-width:100%;height:auto;border-radius:14px;margin:.6em 0 1.2em;break-inside:avoid}
 .pp table{width:100%;border-collapse:collapse;margin:.6em 0 1.2em;font-size:.93em}.pp th{text-align:left;font-weight:500;color:#50504b;background:#f5f5f5;padding:.7em .8em}.pp td{padding:.75em .8em;border-bottom:1px solid #e8e8e3;vertical-align:top}.pp tr{break-inside:avoid}
 .pp .pp-num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}.pp .pp-quiet{color:#6b6b66;font-size:.9em;white-space:normal}

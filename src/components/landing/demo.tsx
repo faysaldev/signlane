@@ -42,7 +42,7 @@ export function HeroDemo() {
       return () => sizes.disconnect();
     }
     let alive = true, visible = false, wake = () => {};
-    const seen = new IntersectionObserver(([e]) => { visible = !!e?.isIntersecting; if (visible) wake(); }); seen.observe(el);
+    const seen = new IntersectionObserver((all) => { const e = all.at(-1); visible = !!e?.isIntersecting; if (visible) wake(); }); seen.observe(el);
     const q = (s: string) => root.querySelector<HTMLElement>(s)!;
     const wait = (s: number) => new Promise((r) => setTimeout(r, s * 1000));
     // Leaving the page removes the elements, so the next step has to stop the sequence.

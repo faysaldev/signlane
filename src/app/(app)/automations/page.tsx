@@ -1,7 +1,7 @@
 'use client';
-import { type ActionType, ACTIONS, actionFits, AUTOMATION_VARIABLES, automationBody, type AutomationAction, type AutomationCondition, type AutomationDto, type AutomationInput, type EnvelopeListDto, EVENTS, type EventType, type IntegrationDto, PROVIDERS, type RunDto, type Store, STORES } from '@/shared';
+import { type ActionType, ACTIONS, actionFits, AUTOMATION_VARIABLES, automationBody, type AutomationAction, type AutomationCondition, type AutomationDto, type AutomationInput, type AutomationTestDto, type EnvelopeListDto, EVENTS, type EventType, type IntegrationDto, PROVIDERS, type RunDto, type Store, STORES } from '@/shared';
 import { ArrowDownIcon, LightningIcon, PlusIcon, TrashIcon } from '@phosphor-icons/react';
-import { type ReactNode, useId, useState } from 'react';
+import { type ReactNode, useEffect, useId, useState } from 'react';
 import { toast } from 'sonner';
 import useSWR from 'swr';
 import { Confirm, Empty, LoadError, Loading, nth, SelectField, selectClass, Switch, Upgrade, useCan, useFeature } from '@/components/app/parts';
@@ -62,6 +62,7 @@ function Words({ label, value, set, max, error }: { label: string; value: string
 const Block = ({ title, remove, children }: { title: string; remove?: () => void; children: ReactNode }) => <div className="animate-enter space-y-4 rounded-2xl border bg-tile p-4"><div className="flex items-center justify-between gap-3"><h3 className="text-sm font-medium">{title}</h3>{remove && <button type="button" aria-label={`Remove: ${title}`} onClick={remove} className="rounded-lg p-1.5 text-menu hover:bg-well"><TrashIcon size={16} /></button>}</div>{children}</div>;
 function Edit({ at, done }: { at: { id: string | null; start: AutomationInput }; done: () => Promise<void> }) {
   const [a, setA] = useState(at.start), [errors, setErrors] = useState<Record<string, string>>({}), [problem, setProblem] = useState(''), [busy, setBusy] = useState(false);
+  const [test, setTest] = useState<AutomationTestDto | null>(null); useEffect(() => setTest(null), [a]);
   const { data: me } = useMe(), team = useTeam().data?.members ?? [], folders = useFolders('DOCUMENT').data?.items ?? [], tags = useTags().data?.items ?? [], templates = useSWR<EnvelopeListDto>('/envelopes?view=templates&pageSize=50', api).data?.items ?? [], apps = useSWR<{ items: IntegrationDto[] }>('/integrations', api).data?.items.filter((x) => x.account !== null).map((x) => x.provider) ?? [];
   const stores = (Object.keys(STORES) as Store[]).filter((x) => apps.includes(x));
   const action = (i: number, patch: object) => setA({ ...a, actions: a.actions.map((x, n) => (n === i ? ({ ...x, ...patch } as AutomationAction) : x)) }), condition = (i: number, c: AutomationCondition) => setA({ ...a, conditions: a.conditions.map((x, n) => (n === i ? c : x)) });
@@ -71,16 +72,16 @@ function Edit({ at, done }: { at: { id: string | null; start: AutomationInput };
   const offered = (Object.keys(ACTIONS) as ActionType[]).filter(usable), later = (['save', 'slack', 'hubspot', 'salesforce'] as const).filter((t) => actionFits(t, a.trigger) && !usable(t));
   const proposal = a.trigger.startsWith('proposal') || a.trigger.startsWith('payment');
   const CONDITIONS: [AutomationCondition['field'], string, AutomationCondition][] = [['title', 'The title contains', { field: 'title', value: '' }], ...(proposal ? [['value', 'The value is at least', { field: 'value', value: 0 }] as const] : [['tag', 'It has the tag', { field: 'tag', value: '' }] as const, ...(templates.length ? [['template', 'It was made from', { field: 'template', value: templates[0]!.id }] as const] : [])])].map((x) => [x[0], x[1], x[2]] as [AutomationCondition['field'], string, AutomationCondition]);
-  async function save() {
+  async function check(then: (body: AutomationInput) => Promise<unknown>) {
     setErrors({}); setProblem('');
     const p = automationBody.safeParse(a);
     if (!p.success) { const e: Record<string, string> = {}; for (const i of p.error.issues) e[i.path.join('.')] ??= i.message; setErrors(e); return setProblem(e.actions ?? 'Check the marked parts.'); }
     setBusy(true);
-    try { await api(at.id ? `/automations/${at.id}` : '/automations', json(p.data, at.id ? 'PUT' : 'POST')); await done(); } catch (e) { setProblem(errorMessage(e)); }
+    try { await then(p.data); } catch (e) { setProblem(errorMessage(e)); }
     setBusy(false);
   }
   return (
-    <form noValidate className="space-y-4" onSubmit={(e) => { e.preventDefault(); void save(); }}>
+    <form noValidate className="space-y-4" onSubmit={(e) => { e.preventDefault(); void check(async (body) => { await api(at.id ? `/automations/${at.id}` : '/automations', json(body, at.id ? 'PUT' : 'POST')); await done(); }); }}>
       <FormField label="Name" maxLength={80} value={a.name} onChange={(e) => setA({ ...a, name: e.target.value })} error={errors.name} />
       <Block title="When"><select aria-label="When this happens" className={selectClass} value={a.trigger} onChange={(e) => { const trigger = e.target.value as EventType, own = trigger.startsWith('envelope') === a.trigger.startsWith('envelope'); setA({ ...a, trigger, conditions: own ? a.conditions : a.conditions.filter((c) => c.field === 'title'), actions: a.actions.filter((x) => actionFits(x.type, trigger)) }); }}>{Object.entries(EVENTS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
         {a.conditions.map((c, i) => <div key={i} className="grid animate-enter gap-2 sm:grid-cols-[13rem_1fr_auto]"><select aria-label={`Condition ${i + 1}`} className={selectClass} value={c.field} onChange={(e) => condition(i, CONDITIONS.find((x) => x[0] === e.target.value)![2])}>{CONDITIONS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
@@ -102,7 +103,11 @@ function Edit({ at, done }: { at: { id: string | null; start: AutomationInput };
         {(err('type') ?? err('userId') ?? err('folderId') ?? err('templateId')) && <p className="text-sm text-destructive">{err('type') ?? 'Choose one'}</p>}
       </Block></div>; })}
       {a.actions.length < 10 && <SelectField label={a.actions.length ? 'Then also' : 'Then'} value="" onChange={(e) => { if (e.target.value) setA({ ...a, actions: [...a.actions, fresh(e.target.value as ActionType)] }); }} hint={later.length ? `Connect ${later.map((t) => (t === 'save' ? 'a file store' : PROVIDERS[t].name)).join(', ')} under Connected apps for more steps.` : undefined}><option value="">Choose what happens next</option>{offered.map((t) => <option key={t} value={t}>{ACTIONS[t]}</option>)}</SelectField>}
-      <FormProblem>{problem}</FormProblem><Button type="submit" size="lg" className="w-full" disabled={busy}>{busy ? 'One moment' : 'Save automation'}</Button>
+      <FormProblem>{problem}</FormProblem>
+      {test && <div role="status" className="animate-enter space-y-3 rounded-2xl border bg-tile p-4 text-sm"><p className="font-medium">{!test.subject ? 'Nothing like this has happened yet' : test.matches ? 'This is what it would do' : 'It would not start'}</p>
+        <p className="text-muted-foreground">{!test.subject ? 'There is no example to try it with. It is still ready to save, and starts with the next one.' : test.matches ? `Tried with the latest one, “${test.subject}”. Nothing was sent or changed.` : `The latest one, “${test.subject}”, does not meet your conditions. If it did, these steps would follow.`}</p>
+        {test.steps.length > 0 && <ol className="space-y-2">{test.steps.map((x, i) => <li key={i} className="rounded-xl bg-panel px-3 py-2"><span className="block font-medium">{ACTIONS[x.action]}</span><span className="block whitespace-pre-line break-words text-muted-foreground">{x.text}</span></li>)}</ol>}</div>}
+      <div className="flex gap-2"><Button type="button" size="lg" variant="outline" disabled={busy} onClick={() => void check(async (body) => setTest(await api<AutomationTestDto>('/automations/test', json(body))))}>Try it</Button><Button type="submit" size="lg" className="flex-1" disabled={busy}>{busy ? 'One moment' : 'Save automation'}</Button></div>
     </form>
   );
 }

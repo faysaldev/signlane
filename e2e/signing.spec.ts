@@ -58,7 +58,7 @@ test('sign up, upload, place, sign and download', async ({ page }) => {
   await page.reload();
   await expect(page.locator('[data-field]')).toHaveCount(4);
   await page.getByRole('button', { name: 'Finish', exact: true }).click();
-  await page.getByRole('button', { name: 'Finish and sign' }).click();
+  await page.getByLabel(/^I agree to sign electronically/).check(); await page.getByRole('button', { name: 'Finish and sign' }).click();
   await expect(page.getByRole('button', { name: 'Download signed PDF' })).toBeVisible({ timeout: 20_000 });
   await expect(page.locator('[data-page="1"] canvas')).toBeVisible();
   await page.waitForTimeout(1300);
@@ -161,7 +161,7 @@ test('edits still save after Finish is refused', async ({ page }) => {
   await value.fill('Party \u{1F389}');
   await page.waitForTimeout(1500); // everything is saved, so Finish has nothing left to save
   await page.getByRole('button', { name: 'Finish', exact: true }).click();
-  await page.getByRole('button', { name: 'Finish and sign' }).click();
+  await page.getByLabel(/^I agree to sign electronically/).check(); await page.getByRole('button', { name: 'Finish and sign' }).click();
   await expect(page.getByRole('dialog')).toBeHidden();
   const saved = page.waitForResponse((r) => r.request().method() === 'PUT');
   await value.fill('Party');

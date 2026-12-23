@@ -1,8 +1,9 @@
 'use client';
 import { HelpButton } from '@/components/app/help';
 import { checkRules, displayedSize, type DocumentDetailDto, type EnvelopeDetailDto, type FieldInput, type FieldOptions, type FieldType, isFieldFilled, isImageField, MAX_FIELDS, SELF_FIELDS, type SignatureDto, type SignatureKind } from '@/shared';
-import { AlignBottomIcon, AlignCenterHorizontalIcon, AlignCenterVerticalIcon, AlignLeftIcon, AlignRightIcon, AlignTopIcon, ArrowLeftIcon, ArrowUUpLeftIcon, ArrowUUpRightIcon, CalendarBlankIcon, CaretCircleDownIcon, CheckSquareIcon, CopyIcon, FunctionIcon, HashIcon, type Icon, LockSimpleIcon, PaperclipIcon, PaperPlaneTiltIcon, RadioButtonIcon, ScribbleIcon, SignatureIcon, StampIcon, TextAaIcon, TextTIcon, TrashIcon } from '@phosphor-icons/react';
+import { AlignBottomIcon, AlignCenterHorizontalIcon, AlignCenterVerticalIcon, AlignLeftIcon, AlignRightIcon, AlignTopIcon, ArrowLeftIcon, ArrowUUpLeftIcon, ArrowUUpRightIcon, CalendarBlankIcon, CaretCircleDownIcon, CheckSquareIcon, CopyIcon, FunctionIcon, HashIcon, type Icon, LockSimpleIcon, PaperclipIcon, PaperPlaneTiltIcon, RadioButtonIcon, ScribbleIcon, SignatureIcon, StampIcon, TextAaIcon, TextTIcon, TrashIcon, WarningIcon } from '@phosphor-icons/react';
 import { cn } from 'cn';
+import type { PDFDocumentProxy } from 'pdfjs-dist';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { type PointerEvent as RPointerEvent, type ReactNode, useEffect, useRef, useState } from 'react';
@@ -13,12 +14,16 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { api, errorMessage, fileBlobUrl } from '@/lib/api';
+import { api, errorMessage, fileBlobUrl, json } from '@/lib/api';
 import { refreshDocuments, useSignatures } from '@/lib/hooks';
+import { useOtherTab } from '@/lib/other-tab';
+import { useFile } from '@/lib/use-file';
+import { EditableTitle, OtherTab } from '@/components/app/title';
 import { FieldRules } from './field-options';
 import { FIELD_LABEL, FieldContent } from './field-view';
 import { goToPage, PagesView, ZoomBar } from './pages';
 import { SignatureDialog } from './signature-dialog';
+import { type Box, covers, freeSpot, textBoxes } from './text-boxes';
 import { useFields } from './use-fields';
 
 export interface FieldOwner { id: string; name: string; step: number; color: { ink: string; fill: string; line: string } }
@@ -41,7 +46,7 @@ type Handle = 'nw' | 'ne' | 'sw' | 'se';
 
 export function Editor({ doc, reload, assign }: { doc: DocumentDetailDto; reload: () => Promise<unknown>; assign?: Assign }) {
   const { fields, selected, past, future, dispatch, save, flush, revision } = useFields(doc, assign?.path);
-  const router = useRouter();
+  const router = useRouter(), [name, setName] = useState(doc.name);
   const [ownerId, setOwnerId] = useState(assign?.people[0]?.id ?? null);
   const ownerOf = (f: FieldInput) => assign?.people.find((p) => p.id === f.recipientId);
   const attachments = useFeature('attachments'), palette = PALETTE.filter((p) => (assign ? p.type !== 'ATTACHMENT' || attachments : SELF_FIELDS.includes(p.type)));
@@ -52,11 +57,11 @@ export function Editor({ doc, reload, assign }: { doc: DocumentDetailDto; reload
   // Fields placed before sending belong to nobody yet, so they start with the first signer.
   useEffect(() => { const first = assign?.people[0]?.id; if (first && doc.fields.some((f) => !f.recipientId)) dispatch({ t: 'change', fields: doc.fields.map((f) => (f.recipientId ? f : { ...f, recipientId: first })) }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const { data: saved } = useSignatures();
-  const [url, setUrl] = useState<string>();
+  const file = useFile(`original:${doc.id}`, (p) => fileBlobUrl(doc.id, 'original', p)), pdf = useRef<PDFDocumentProxy | null>(null), [words, setWords] = useState<Record<number, Box[]>>({});
   const [page, setPage] = useState(1), [zoom, setZoom] = useState(1);
   const [ghost, setGhost] = useState<{ type: FieldType; x: number; y: number } | null>(null);
   const [signing, setSigning] = useState<{ field: string; kind: SignatureKind } | null>(null);
-  const [confirm, setConfirm] = useState(false), [finishing, setFinishing] = useState(false);
+  const [confirm, setConfirm] = useState(false), [agreed, setAgreed] = useState(false), [finishing, setFinishing] = useState(false);
   const [extra, setExtra] = useState<SignatureDto[]>([]);
   const lastUsed = useRef<Partial<Record<FieldType, string>>>({});
   const clipboard = useRef<FieldInput[]>([]);
@@ -68,7 +73,10 @@ export function Editor({ doc, reload, assign }: { doc: DocumentDetailDto; reload
   const empty = fields.filter((f) => !isFieldFilled(f));
   const hasSignature = fields.some((f) => isImage(f.type));
 
-  useEffect(() => { let on = true; fileBlobUrl(doc.id, 'original').then((u) => on && setUrl(u), (e) => toast.error(errorMessage(e))); return () => { on = false; }; }, [doc.id]);
+  // Where the words on this page are, so a new field does not land on them.
+  const readWords = (n: number) => { const p = pdf.current; if (p && !words[n]) textBoxes(p, n).then((b) => setWords((w) => ({ ...w, [n]: b })), () => {}); };
+  useEffect(() => readWords(page), [page]); // eslint-disable-line react-hooks/exhaustive-deps
+  const other = useOtherTab(assign ? `off:${doc.id}` : doc.id);
   useEffect(() => { if (doc.status === 'FAILED' && doc.error) toast.error(doc.error); }, [doc.status, doc.error]);
 
   const update = (ids: string[], patch: (f: FieldInput) => Partial<FieldInput>) => dispatch({ t: 'change', fields: live.current.fields.map((f) => (ids.includes(f.id) && !fixed(f) ? { ...f, ...patch(f) } : f)) });
@@ -90,7 +98,7 @@ export function Editor({ doc, reload, assign }: { doc: DocumentDetailDto; reload
     if (fields.length >= MAX_FIELDS) return void toast.error(`A document can have up to ${MAX_FIELDS} fields.`);
     const size = displayedSize(doc.pages[n - 1]!), p = PALETTE.find((x) => x.type === type)!;
     const wPct = Math.min(90, (p.w / size.width) * 100), hPct = Math.min(90, (p.h / size.height) * 100);
-    const signatureId = isImage(type) && type !== 'DRAWING' && !assign ? (lastUsed.current[type] ?? null) : null;
+    const signatureId = isImage(type) && type !== 'DRAWING' && !assign ? (lastUsed.current[type] ?? saved?.items.find((x) => x.kind === type && x.isDefault)?.id ?? null) : null;
     const f: FieldInput = { id: crypto.randomUUID(), type, page: n, wPct, hPct, xPct: clamp(cx - wPct / 2, 0, 100 - wPct), yPct: clamp(cy - hPct / 2, 0, 100 - hPct), fontSize: 12, value: type === 'DATE' && !assign ? today() : null, signatureId, recipientId: assign ? ownerId : null, required: type !== 'CHECKBOX', label: '', options: type === 'FORMULA' ? { decimals: 2 } : {}, locked: false };
     if (type === 'RADIO') {
       const used = new Set(live.current.fields.map((x) => x.options.group)); let i = 1; while (used.has(`Question ${i}`)) i++;
@@ -118,12 +126,10 @@ export function Editor({ doc, reload, assign }: { doc: DocumentDetailDto; reload
     const s = scroller.current?.getBoundingClientRect(), el = scroller.current?.querySelector(`[data-page="${page}"]`)?.getBoundingClientRect();
     if (!s || !el) return;
     const top = Math.max(s.top, el.top), bottom = Math.min(s.bottom, el.bottom);
-    // Start in the middle of what is visible and move down until the new field does not cover another one.
+    // As close to the middle of what is visible as possible, without covering another field or the words on the page.
     const size = displayedSize(doc.pages[page - 1]!), p = PALETTE.find((x) => x.type === type)!;
     const w = (p.w / size.width) * 100, h = (p.h / size.height) * 100, x = 50 - w / 2, first = clamp((((top + bottom) / 2 - el.top) / el.height) * 100 - h / 2, 0, 100 - h);
-    const free = (y: number) => !live.current.fields.some((f) => f.page === page && f.xPct < x + w && x < f.xPct + f.wPct && f.yPct < y + h + 1.5 && y < f.yPct + f.hPct + 1.5);
-    let y = first;
-    for (let i = 0; i < 100 && !free(y); i++) y = y + 1 > 100 - h ? 0 : y + 1;
+    const y = freeSpot({ xPct: x, yPct: first, wPct: w, hPct: h }, live.current.fields.filter((f) => f.page === page), words[page] ?? []);
     place(type, page, 50, y + h / 2);
   }
   function track(e: RPointerEvent, move: (e: PointerEvent) => void, end: (e: PointerEvent, cancelled: boolean) => void) {
@@ -227,7 +233,7 @@ export function Editor({ doc, reload, assign }: { doc: DocumentDetailDto; reload
     setFinishing(true);
     try {
       await flush();
-      await api(`/documents/${doc.id}/finalize`, { method: 'POST', body: { revision: revision.current } });
+      await api(`/documents/${doc.id}/finalize`, { method: 'POST', body: { revision: revision.current, consent: true } });
       await reload(); void refreshDocuments();
     } catch (e) { toast.error(errorMessage(e)); setConfirm(false); }
     setFinishing(false);
@@ -243,17 +249,18 @@ export function Editor({ doc, reload, assign }: { doc: DocumentDetailDto; reload
   const tool = 'flex size-9 items-center justify-center rounded-lg text-menu transition-colors duration-200 hover:bg-segment disabled:opacity-35';
   return (
     <div className="flex h-full flex-col">
-      {!assign && <title>{doc.name}</title>}
+      {!assign && <title>{name}</title>}
       <div className="flex items-center gap-2 border-b px-3 py-2.5 sm:px-5">
         {!assign && <Link href="/dashboard" aria-label="Back to overview" className="rounded-lg p-2 hover:bg-segment"><ArrowLeftIcon size={18} /></Link>}
-        <div className="min-w-0 flex-1">{assign ? assign.bar : <h1 className="truncate text-base">{doc.name}</h1>}<p role="status" className={cn('text-xs', save.state === 'error' || save.state === 'conflict' ? 'text-destructive' : 'text-muted-foreground')}>{{ saved: 'All changes saved', saving: 'Saving', error: 'Not saved. Trying again.', conflict: 'Changed in another tab' }[save.state]}</p></div>
-        <AiButton documentId={doc.id} name={doc.name} kinds={['fields', 'ask', 'summary', 'risks', 'review']} people={assign?.people} onFields={addSuggested} />
+        <div className="min-w-0 flex-1">{assign ? assign.bar : <EditableTitle value={name} what="document" onSave={async (next) => { await api(`/documents/${doc.id}`, json({ name: next }, 'PATCH')); setName(next); void refreshDocuments(); }} />}<p role="status" className={cn('text-xs', save.state === 'error' || save.state === 'conflict' ? 'text-destructive' : 'text-muted-foreground')}>{{ saved: 'All changes saved', saving: 'Saving', error: 'Not saved. Trying again.', conflict: 'Changed in another tab' }[save.state]}</p></div>
+        <AiButton documentId={doc.id} name={name} kinds={['fields', 'ask', 'summary', 'risks', 'review']} people={assign?.people} onFields={addSuggested} />
         <button className={tool} aria-label="Undo" disabled={!past.length} onClick={() => dispatch({ t: 'undo' })}><ArrowUUpLeftIcon size={18} /></button>
         <button className={tool} aria-label="Redo" disabled={!future.length} onClick={() => dispatch({ t: 'redo' })}><ArrowUUpRightIcon size={18} /></button>
         {!assign && <><HelpButton className="shrink-0 rounded-lg p-2 hover:bg-segment max-sm:hidden" /><Button variant="outline" disabled={save.state === 'conflict'} onClick={() => (entered ? setSending(true) : void sendToOthers())}><PaperPlaneTiltIcon /><span className="max-sm:sr-only">Send to others</span></Button>
-        <Button disabled={!hasSignature || save.state === 'conflict'} onClick={() => (empty.length ? goToEmpty() : setConfirm(true))}>{empty.length && hasSignature ? `${empty.length} left to fill` : 'Finish'}</Button></>}
+        <Button disabled={!hasSignature || save.state === 'conflict'} title={hasSignature ? undefined : 'Add your signature first'} onClick={() => (empty.length ? goToEmpty() : setConfirm(true))}>{empty.length && hasSignature ? `${empty.length} left to fill` : 'Finish'}</Button></>}
       </div>
       {save.state === 'conflict' && <div role="alert" className="flex items-center justify-center gap-4 bg-danger-soft px-4 py-2 text-sm text-destructive">{save.message}<Button size="sm" variant="outline" onClick={() => window.location.reload()}>Reload</Button></div>}
+      {other && !assign && save.state !== 'conflict' && <OtherTab what="document" />}
       <div className="flex min-h-0 flex-1 flex-col-reverse lg:flex-row">
         <div className="flex shrink-0 gap-2 overflow-x-auto border-t p-3 lg:w-48 lg:flex-col lg:overflow-y-auto lg:border-r lg:border-t-0 lg:p-4" role="toolbar" aria-label="Add a field">
           {assign && <div className="flex shrink-0 gap-2 border-r pr-3 lg:mb-3 lg:flex-col lg:border-b lg:border-r-0 lg:pb-4 lg:pr-0" role="radiogroup" aria-label="Fields for">
@@ -261,11 +268,10 @@ export function Editor({ doc, reload, assign }: { doc: DocumentDetailDto; reload
             {assign.people.map((p) => <button key={p.id} role="radio" aria-checked={ownerId === p.id} onClick={() => setOwnerId(p.id)} style={{ background: p.color.fill, color: p.color.ink, borderColor: ownerId === p.id ? p.color.ink : 'transparent' }} className="flex h-11 max-w-40 items-center gap-2 rounded-xl border-2 px-3 text-sm lg:max-w-none"><span className="truncate">{p.name}</span></button>)}
           </div>}
           <p className="hidden pb-1 text-sm text-muted-foreground lg:block">Drag onto the page, or click to add</p>
-          {palette.map((p) => <button key={p.type} disabled={!url} onPointerDown={(e) => fromPalette(e, p.type)} onClick={() => !suppressClick.current && placeInView(p.type)} className="flex h-11 shrink-0 select-none items-center gap-2.5 rounded-xl border bg-tile px-3 text-sm transition-[box-shadow,border-color] duration-200 hover:border-panel hover:shadow-lift"><p.icon size={18} />{ADD_LABEL[p.type] ?? FIELD_LABEL[p.type]}</button>)}
+          {palette.map((p) => <button key={p.type} onPointerDown={(e) => fromPalette(e, p.type)} onClick={() => !suppressClick.current && placeInView(p.type)} className="flex h-11 shrink-0 select-none items-center gap-2.5 rounded-xl border bg-tile px-3 text-sm transition-[box-shadow,border-color] duration-200 hover:border-panel hover:shadow-lift"><p.icon size={18} />{ADD_LABEL[p.type] ?? FIELD_LABEL[p.type]}</button>)}
         </div>
         <div className="relative flex min-h-0 min-w-0 flex-1" onPointerDown={(e) => { if (!(e.target as Element).closest('[data-field], [data-ui]')) dispatch({ t: 'select', ids: [] }); }}>
-          {url ? (
-            <PagesView url={url} pages={doc.pages} zoom={zoom} onPage={setPage} scroller={scroller} overlay={(n, size) => fields.filter((f) => f.page === n).map((f) => {
+          <PagesView file={file} onPdf={(p) => { pdf.current = p; readWords(page); }} pages={doc.pages} zoom={zoom} onPage={setPage} scroller={scroller} overlay={(n, size) => fields.filter((f) => f.page === n).map((f) => {
               const on = selected.includes(f.id), who = ownerOf(f), filled = !assign && isFieldFilled(f);
               return (
                 <div key={f.id} data-field={f.type} role="button" tabIndex={0} aria-label={`${FIELD_LABEL[f.type]} field${assign ? ` for ${who?.name ?? 'nobody'}${problems.has(f.id) ? ', needs attention' : ''}` : filled ? '' : ', empty'}`} aria-pressed={on}
@@ -280,12 +286,12 @@ export function Editor({ doc, reload, assign }: { doc: DocumentDetailDto; reload
                 </div>
               );
             })} />
-          ) : <div className="flex-1 animate-pulse bg-segment" aria-label="Loading" />}
           <div data-ui className="absolute bottom-4 left-1/2 z-20 -translate-x-1/2"><ZoomBar zoom={zoom} setZoom={setZoom} page={page} count={doc.pageCount} go={(n) => goToPage(scroller, n)} /></div>
           {chosen.length > 0 && (
             <div data-ui role="region" aria-label="Field settings" className="absolute inset-x-3 top-3 z-20 max-h-[50%] animate-enter space-y-4 overflow-y-auto rounded-2xl border bg-raised p-4 shadow-lift sm:left-auto sm:w-72 lg:max-h-[85%]">
               <div className="flex items-center justify-between"><p className="text-sm font-medium">{one ? FIELD_LABEL[one.type] : `${chosen.length} fields`}</p><div className="flex"><button className={tool} aria-label="Duplicate" onClick={() => (one?.type === 'RADIO' ? addChoice(one) : paste(chosen))}><CopyIcon size={17} /></button><button className={tool} aria-label="Delete field" disabled={chosen.every(fixed)} onClick={remove}><TrashIcon size={17} /></button></div></div>
               {chosen.some(fixed) && <p className="flex gap-2 text-sm text-muted-foreground"><LockSimpleIcon size={16} className="mt-0.5 shrink-0" />The template keeps this fixed. It cannot be moved or changed here.</p>}
+              {one && !fixed(one) && one.type !== 'CHECKBOX' && one.type !== 'RADIO' && covers(one, words[one.page] ?? []) && <p className="flex gap-2 rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn"><WarningIcon size={16} className="mt-0.5 shrink-0" />This covers words on the page. Drag it to an empty spot.</p>}
               {!chosen.some(fixed) && <>
               {one && problems.has(one.id) && <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-destructive">{problems.get(one.id)}</p>}
               {assign && <div className="space-y-1.5"><Label htmlFor="field-owner">Filled in by</Label><select id="field-owner" value={chosen.every((f) => f.recipientId === chosen[0]!.recipientId) ? (chosen[0]!.recipientId ?? '') : ''} onChange={(e) => { setOwnerId(e.target.value); update(together(), () => ({ recipientId: e.target.value })); }} className="h-10 w-full rounded-lg border bg-panel px-2 text-sm"><option value="" disabled>Several people</option>{assign.people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></div>}
@@ -315,7 +321,8 @@ export function Editor({ doc, reload, assign }: { doc: DocumentDetailDto; reload
       </Dialog>
       <Dialog open={confirm} onOpenChange={(o) => !finishing && setConfirm(o)}>
         <DialogContent><DialogTitle>Finish and sign?</DialogTitle><DialogDescription>We will add your {fields.length === 1 ? 'field' : `${fields.length} fields`} to a new PDF. You cannot edit the document after this. Your original file stays as it is.</DialogDescription>
-          <div className="flex justify-end gap-2"><Button variant="outline" disabled={finishing} onClick={() => setConfirm(false)}>Keep editing</Button><Button disabled={finishing} onClick={finish}>{finishing ? 'Signing' : 'Finish and sign'}</Button></div></DialogContent>
+          <label className="flex items-start gap-3 rounded-2xl bg-tile p-4 text-sm"><input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} className="mt-0.5 size-5 shrink-0 accent-[#5c8514]" /><span>I agree to sign electronically. My signature here means the same as one written by hand.</span></label>
+          <div className="flex justify-end gap-2"><Button variant="outline" disabled={finishing} onClick={() => setConfirm(false)}>Keep editing</Button><Button disabled={finishing || !agreed} onClick={finish}>{finishing ? 'Signing' : 'Finish and sign'}</Button></div></DialogContent>
       </Dialog>
     </div>
   );

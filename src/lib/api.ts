@@ -3,7 +3,7 @@ import type { ApiErrorDto } from '@/shared';
 export class ApiError extends Error {
   constructor(readonly status: number, readonly code: string, message: string, readonly fields: Record<string, string> = {}) { super(message); }
 }
-function toError(status: number, text: string): ApiError {
+export function toError(status: number, text: string): ApiError {
   try { const { error } = JSON.parse(text) as ApiErrorDto; return new ApiError(status, error.code, error.message, error.fields); }
   catch { return new ApiError(status, 'UNREACHABLE', 'We could not reach the server. Check your connection and try again.'); }
 }
@@ -37,15 +37,26 @@ export function uploadFile<T>(file: File, onProgress: (fraction: number) => void
 export const json = (body: unknown = {}, method = 'POST') => ({ method, body });
 export const errorMessage = (e: unknown) => (e instanceof ApiError ? e.message : 'Something went wrong. Please try again.');
 
+/** Reads a file in parts, so the page can say how far it is. */
+async function withProgress(res: Response, onProgress?: (fraction: number) => void): Promise<Blob> {
+  const size = Number(res.headers.get('content-length'));
+  if (!onProgress || !size || !res.body) return res.blob();
+  const parts: BlobPart[] = [], reader = res.body.getReader();
+  for (let got = 0; ;) {
+    const { done, value } = await reader.read();
+    if (done) return new Blob(parts, { type: res.headers.get('content-type') ?? '' });
+    parts.push(value); got += value.length; onProgress(Math.min(1, got / size));
+  }
+}
 const blobs = new Map<string, Promise<string>>();
 /** Signed links expire after minutes, so files are downloaded once and kept as local object URLs. */
-export function cachedBlobUrl(key: string, getUrl: () => string | Promise<string>): Promise<string> {
+export function cachedBlobUrl(key: string, getUrl: () => string | Promise<string>, onProgress?: (fraction: number) => void): Promise<string> {
   let p = blobs.get(key);
   if (!p) {
     p = (async () => {
       const res = await fetch(await getUrl());
       if (!res.ok) throw new ApiError(res.status, 'FILE', 'We could not load this file. Please reload the page.');
-      return URL.createObjectURL(await res.blob());
+      return URL.createObjectURL(await withProgress(res, onProgress));
     })();
     p.catch(() => blobs.delete(key));
     blobs.set(key, p);
@@ -54,8 +65,8 @@ export function cachedBlobUrl(key: string, getUrl: () => string | Promise<string
   }
   return p;
 }
-export const fileBlobUrl = (id: string, kind: 'original' | 'final') =>
-  cachedBlobUrl(`${kind}:${id}`, async () => (await api<{ url: string }>(`/documents/${id}/file?kind=${kind}`)).url);
+export const fileBlobUrl = (id: string, kind: 'original' | 'final', onProgress?: (fraction: number) => void) =>
+  cachedBlobUrl(`${kind}:${id}`, async () => (await api<{ url: string }>(`/documents/${id}/file?kind=${kind}`)).url, onProgress);
 export async function downloadFile(id: string, kind: 'original' | 'final'): Promise<void> {
   const { url } = await api<{ url: string }>(`/documents/${id}/file?kind=${kind}&download=1`);
   window.location.assign(url);

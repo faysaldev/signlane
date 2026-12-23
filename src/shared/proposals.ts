@@ -24,7 +24,7 @@ export const headingDoc = (level: number, text: string, ...rest: string[]): Rich
 
 const id = z.uuid();
 const textBlock = z.strictObject({ id, type: z.literal('text'), doc: richText });
-const imageBlock = z.strictObject({ id, type: z.literal('image'), assetId: z.uuid(), alt: line(200).default(''), width: z.number().int().min(20).max(100).default(100) });
+const imageBlock = z.strictObject({ id, type: z.literal('image'), assetId: z.uuid(), alt: line(200).default(''), /** Shown under the picture. */ caption: line(200).optional(), width: z.number().int().min(20).max(100).default(100) });
 /** Only these two sites can be shown inside a proposal. */
 export function videoOf(url: string): { site: 'youtube' | 'vimeo'; id: string } | null {
   const y = /^https:\/\/(?:www\.|m\.)?(?:youtube\.com\/(?:watch\?(?:[^#]*&)?v=|embed\/|shorts\/)|youtu\.be\/)([\w-]{11})(?=$|[&?#/])/.exec(url);
@@ -106,7 +106,7 @@ const VARIABLE = /\{\{\s*([a-z][a-z0-9_.]{0,59})\s*\}\}/g;
 export const fillVariables = (text: string, values: Record<string, string>) => text.replace(VARIABLE, (whole, k: string) => (Object.hasOwn(values, k) ? values[k]! : whole));
 function textsOf(c: Pick<ProposalContent, 'blocks' | 'title'>): string[] {
   const walk = (n: TextNode): string[] => [n.text ?? '', ...(n.content ?? []).flatMap(walk)];
-  const one = (b: Block): string[] => (b.type === 'text' ? walk(b.doc as TextNode) : b.type === 'table' ? b.rows.flat() : b.type === 'columns' ? b.columns.flat().flatMap(one) : b.type === 'pricing' ? [b.title, ...b.items.flatMap((i) => [i.name, i.description])] : b.type === 'image' ? [b.alt] : b.type === 'video' || b.type === 'embed' ? [b.title] : b.type === 'calculator' ? [b.title, ...b.inputs.map((i) => i.label), ...b.results.map((r) => r.label)] : []);
+  const one = (b: Block): string[] => (b.type === 'text' ? walk(b.doc as TextNode) : b.type === 'table' ? b.rows.flat() : b.type === 'columns' ? b.columns.flat().flatMap(one) : b.type === 'pricing' ? [b.title, ...b.items.flatMap((i) => [i.name, i.description])] : b.type === 'image' ? [b.alt, ...(b.caption ? [b.caption] : [])] : b.type === 'video' || b.type === 'embed' ? [b.title] : b.type === 'calculator' ? [b.title, ...b.inputs.map((i) => i.label), ...b.results.map((r) => r.label)] : []);
   return [c.title, ...c.blocks.flatMap(one)];
 }
 /** Variables used in the text that have no value yet. */
@@ -202,4 +202,4 @@ export interface RoomTaskDto { id: string; title: string; side: 'US' | 'CLIENT';
 export interface RoomDetailDto { id: string; name: string; welcome: string; closed: boolean; brand: BrandDto | null; me: { name: string; guest: boolean }; guests: { id: string; name: string; email: string; openedAt: string | null }[]; files: { id: string; name: string; sizeBytes: number; by: string; createdAt: string }[]; tasks: RoomTaskDto[]; messages: { id: string; author: string; client: boolean; mine: boolean; body: string; createdAt: string }[]; proposals: { id: string; title: string; status: ProposalStatus; path: string | null }[]; canChange: boolean }
 export interface ContractDto { id: string; title: string; party: string; startsOn: string; endsOn: string | null; renewMonths: number | null; noticeDays: number; noticeOn: string | null; value: number | null; currency: Currency; notes: string; envelopeId: string | null; proposalId: string | null; state: 'active' | 'ending' | 'ended'; owner: string; mine: boolean }
 
-export const PROPOSAL_EVENT: Record<string, string> = { CREATED: 'Created', REVIEW_ASKED: 'Sent for approval', STEP_APPROVED: 'Approved', STEP_REJECTED: 'Sent back', SENT: 'Sent', OPENED: 'Opened', SHARED: 'Shared', REVISED: 'Taken back to change', RESTORED: 'Older version restored', ACCEPTED: 'Accepted and signed', DECLINED: 'Declined', EXPIRED: 'Expired', WITHDRAWN: 'Withdrawn', PAID: 'Paid', PAYMENT_FAILED: 'Payment failed', REFUNDED: 'Refunded', COMMENTED: 'Client commented' };
+export const PROPOSAL_EVENT: Record<string, string> = { CREATED: 'Created', REVIEW_ASKED: 'Sent for approval', NO_REVIEW: 'No longer needs approval', STEP_APPROVED: 'Approved', STEP_REJECTED: 'Sent back', SENT: 'Sent', OPENED: 'Opened', SHARED: 'Shared', REVISED: 'Taken back to change', RESTORED: 'Older version restored', ACCEPTED: 'Accepted and signed', DECLINED: 'Declined', EXPIRED: 'Expired', WITHDRAWN: 'Withdrawn', PAID: 'Paid', PAYMENT_FAILED: 'Payment failed', REFUNDED: 'Refunded', COMMENTED: 'Client commented' };

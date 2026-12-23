@@ -6,7 +6,7 @@ import { FormField, FormProblem } from '@/components/form';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { api, errorMessage, json } from '@/lib/api';
-import { pages, plural } from '@/lib/format';
+import { clock, dateTime, moment, pages, plural } from '@/lib/format';
 import { refreshEnvelopes } from '@/lib/hooks';
 import { bySteps, calledIn, PersonAvatar, ROLE } from './people';
 import { useFeature } from '@/components/app/parts';
@@ -17,18 +17,22 @@ import { TemplateSettings } from './template';
 import type { DraftState } from './use-draft';
 
 const extras = (r: RecipientDto) => [r.delivery !== 'EMAIL' && `${WAY[r.delivery]} to ${r.phone}`, r.emailCode && 'Email code', r.smsCode && 'Text message code', r.idCheck && 'ID check', r.language !== 'en' && LANGUAGES[r.language]].filter(Boolean).join(', ');
-const local = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+/** Nine in the morning, some days from now. */
+const morning = (days: number) => ({ day: clock(new Date(Date.now() + days * 86_400_000)).day, time: '09:00' });
+const toMonday = () => (8 - new Date(`${clock(new Date()).day}T12:00:00Z`).getUTCDay()) % 7 || 7;
+const SOON: [string, () => { day: string; time: string }][] = [['In one hour', () => clock(new Date(Date.now() + 3_600_000))], ['Tomorrow at 9:00', () => morning(1)], ['Next Monday at 9:00', () => morning(toMonday())]];
 export function ReviewStep({ env, d, onChange, go, busy: moving }: { env: EnvelopeDetailDto; d: DraftState; onChange: (e: EnvelopeDetailDto) => void; go: (s: 'People' | 'Fields') => Promise<void>; busy: boolean }) {
   const embedded = useEmbedded(), [busy, setBusy] = useState(false), [problem, setProblem] = useState('');
-  const [later, setLater] = useState(false), [at, setAt] = useState('');
+  const [later, setLater] = useState(false), [at, setAt] = useState(() => morning(1)), when = later && at.day && at.time ? moment(at.day, at.time) : null;
   const fields = (id: string) => env.documents.reduce((n, x) => n + (x.fieldCounts[id] ?? 0), 0);
   async function send() {
     if (Object.keys(d.errors).length) return;
-    if (later && !at) return setProblem('Choose when to send it.');
+    if (later && !when) return setProblem('Choose the day and the time to send it.');
+    if (when && when.getTime() < Date.now() + 60_000) return setProblem('This time has passed. Choose a later one.');
     setBusy(true); setProblem('');
     try {
       await d.flush();
-      const next = await api<EnvelopeDetailDto>(`/envelopes/${env.id}/send`, json({ revision: d.revision.current, sendAt: later ? new Date(at).toISOString() : null, undo: !later && !embedded }));
+      const next = await api<EnvelopeDetailDto>(`/envelopes/${env.id}/send`, json({ revision: d.revision.current, sendAt: when?.toISOString() ?? null, undo: !later && !embedded }));
       void refreshEnvelopes(); onChange(next);
     } catch (e) { setProblem(errorMessage(e)); setBusy(false); }
   }
@@ -58,7 +62,11 @@ export function ReviewStep({ env, d, onChange, go, busy: moving }: { env: Envelo
       {!d.template && <section className="space-y-4 rounded-card border bg-tile p-5">
         <FormProblem>{problem}</FormProblem>
         <label className="flex items-center gap-2.5 text-sm"><input type="checkbox" checked={later} onChange={(e) => setLater(e.target.checked)} className="size-4 accent-[#5c8514]" />Send at a later time</label>
-        {later && <div className="max-w-xs"><FormField label="Send on" type="datetime-local" min={local(new Date(Date.now() + 120_000))} value={at} onChange={(e) => setAt(e.target.value)} /></div>}
+        {later && <div className="animate-enter space-y-3">
+          <div role="group" aria-label="Quick choices" className="flex flex-wrap gap-2">{SOON.map(([label, pick]) => <Button key={label} type="button" size="sm" variant="outline" onClick={() => { setAt(pick()); setProblem(''); }}>{label}</Button>)}</div>
+          <div className="grid max-w-md grid-cols-2 gap-3"><FormField label="Send on" type="date" min={clock(new Date()).day} value={at.day} onChange={(e) => setAt({ ...at, day: e.target.value })} /><FormField label="At" type="time" value={at.time} onChange={(e) => setAt({ ...at, time: e.target.value })} /></div>
+          <p role="status" className="text-sm text-muted-foreground">{when ? `It goes out on ${dateTime(when.toISOString())}.` : 'Choose a day and a time.'}</p>
+        </div>}
         <Button size="lg" className="w-full" disabled={busy || moving} onClick={send}>{later ? <CalendarBlankIcon /> : <PaperPlaneTiltIcon />}{busy ? 'One moment' : later ? 'Schedule' : 'Send now'}</Button>
       </section>}
       <PreviewDialog env={env} open={preview} onClose={() => setPreview(false)} />

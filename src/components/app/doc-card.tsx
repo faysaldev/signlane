@@ -20,12 +20,14 @@ export function CardFace({ status, title, meta, preview, aside, label }: { statu
     </>
   );
 }
+/** What people call it: the subject of the request it was sent with, or else its own name. */
+export const titleOf = (d: DocumentDto) => d.envelope?.title || d.name;
 export const cardClass = 'group block rounded-card border border-transparent bg-card-soft p-2 transition-[transform,box-shadow,border-color] duration-200 ease-enter hover:-translate-y-1 hover:border-panel hover:shadow-lift focus-visible:shadow-lift';
 export function DocCard({ doc, index }: { doc: DocumentDto; index: number }) {
   return (
     <div className="stagger animate-enter" style={{ '--i': index } as React.CSSProperties}>
       <Link href={documentHref(doc)} className={cn(cardClass)}>
-        <CardFace {...documentStatus(doc)} title={doc.name} meta={`Edited ${timeAgo(doc.updatedAt)} · ${pages(doc.pageCount)}`} preview={<div className="min-h-44"><PdfThumb id={doc.id} kind={doc.status === 'COMPLETED' ? 'final' : 'original'} width={144} /></div>} />
+        <CardFace {...documentStatus(doc)} title={titleOf(doc)} meta={`${titleOf(doc) !== doc.name ? `${doc.name} · ` : ''}Edited ${timeAgo(doc.updatedAt)} · ${pages(doc.pageCount)}`} preview={<PdfThumb id={doc.id} kind={doc.status === 'COMPLETED' ? 'final' : 'original'} width={144} />} />
       </Link>
     </div>
   );

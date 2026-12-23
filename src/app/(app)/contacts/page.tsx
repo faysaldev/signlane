@@ -1,6 +1,6 @@
 'use client';
-import { contactBody, type ContactDto, type GroupDto, groupBody } from '@/shared';
-import { PencilSimpleIcon, PlusIcon, TrashIcon } from '@phosphor-icons/react';
+import { contactBody, type ContactDto, type GroupDto, groupBody, type ImportContactsDto } from '@/shared';
+import { PencilSimpleIcon, PlusIcon, TrashIcon, UploadSimpleIcon } from '@phosphor-icons/react';
 import { useDeferredValue, useState } from 'react';
 import useSWR, { mutate as refresh } from 'swr';
 import { bodyRow, Confirm, Empty, headRow, LoadError, Loading, nth, Pager, Tabs, Upgrade, useFeature } from '@/components/app/parts';
@@ -9,19 +9,37 @@ import { FormField, FormProblem, SubmitButton, useZodForm } from '@/components/f
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { api, json } from '@/lib/api';
+import { api, errorMessage, json } from '@/lib/api';
 import { plural } from '@/lib/format';
 import { useGroups } from '@/lib/hooks';
 
 const reload = () => refresh((k) => typeof k === 'string' && (k.startsWith('/contacts') || k === '/groups'));
 export default function ContactsPage() {
-  const [tab, setTab] = useState<'people' | 'groups'>('people'), [adding, setAdding] = useState(false), groups = useFeature('routing');
+  const [tab, setTab] = useState<'people' | 'groups'>('people'), [adding, setAdding] = useState(false), [importing, setImporting] = useState(false), groups = useFeature('routing');
   return (
-    <PageFrame title="Contacts" action={(tab === 'people' || groups) && <Button onClick={() => setAdding(true)}>{tab === 'people' ? 'Add contact' : 'New group'}</Button>}>
+    <PageFrame title="Contacts" action={(tab === 'people' || groups) && <div className="flex gap-2">{tab === 'people' && <Button variant="outline" onClick={() => setImporting(true)}><UploadSimpleIcon /><span className="max-sm:sr-only">Import</span></Button>}<Button onClick={() => setAdding(true)}>{tab === 'people' ? 'Add contact' : 'New group'}</Button></div>}>
       <Tabs label="Contacts or groups" value={tab} onChange={setTab} items={[{ key: 'people', label: 'People' }, { key: 'groups', label: 'Signing groups' }] as const} />
+      <Dialog open={importing} onOpenChange={setImporting}><DialogContent><DialogTitle>Import contacts</DialogTitle><DialogDescription>Choose a CSV file with a row of headings. It needs a column called Email. Name and Company are used when they are there.</DialogDescription>{importing && <ImportForm close={() => setImporting(false)} />}</DialogContent></Dialog>
       {tab === 'people' ? <People adding={adding} close={() => setAdding(false)} add={() => setAdding(true)} /> : <><Groups adding={adding} close={() => setAdding(false)} add={() => setAdding(true)} may={groups} />{!groups && <Upgrade feature="routing" />}</>}
     </PageFrame>
   );
+}
+function ImportForm({ close }: { close: () => void }) {
+  const [busy, setBusy] = useState(false), [problem, setProblem] = useState(''), [done, setDone] = useState<ImportContactsDto | null>(null);
+  async function read(file: File | undefined) {
+    if (!file) return;
+    setProblem('');
+    if (file.size > 1_000_000) return setProblem('This file is over 1 MB. Split it into smaller files.');
+    if (!/\.(csv|txt)$/i.test(file.name)) return setProblem('Choose a CSV file. In Excel or Google Sheets, save or download the list as CSV first.');
+    setBusy(true);
+    try { setDone(await api<ImportContactsDto>('/contacts/import', json({ csv: await file.text() }))); await reload(); } catch (e) { setProblem(errorMessage(e)); }
+    setBusy(false);
+  }
+  if (done) return <div className="space-y-4"><p role="status" className="rounded-2xl bg-tile p-4 text-sm"><span className="block font-medium">{plural(done.added, 'contact')} added</span>{done.known > 0 && <span className="block text-muted-foreground">{plural(done.known, 'person was', 'people were')} already in your contacts.</span>}</p>
+    {done.skipped.length > 0 && <div className="space-y-2 text-sm"><p className="font-medium">{plural(done.skipped.length, 'row')} could not be used</p><ul tabIndex={0} aria-label="Rows that could not be used" className="max-h-40 space-y-1 overflow-y-auto rounded-xl bg-tile p-3 text-muted-foreground">{done.skipped.map((x) => <li key={x.line}>Row {x.line}: {x.reason}</li>)}</ul></div>}<Button className="w-full" onClick={close}>Done</Button></div>;
+  return <div className="space-y-4"><FormProblem>{problem}</FormProblem>
+    <pre className="overflow-x-auto rounded-xl bg-tile p-3 font-mono text-xs">{'Name,Email,Company\nAna Ruiz,ana@example.com,Ruiz Studio'}</pre>
+    <label className="flex h-28 cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-line bg-tile p-4 text-center text-sm focus-within:ring-2 focus-within:ring-ring"><UploadSimpleIcon size={24} />{busy ? 'Adding' : 'Choose a CSV file'}<input type="file" disabled={busy} accept=".csv,text/csv" className="sr-only" onChange={(e) => { void read(e.target.files?.[0]); e.target.value = ''; }} /></label></div>;
 }
 interface Shared { adding: boolean; close: () => void; add: () => void }
 const icon = 'rounded-lg p-2.5 text-menu hover:bg-well';
