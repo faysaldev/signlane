@@ -1,21 +1,17 @@
 {
-	email {$ACME_EMAIL}
-	# Customers can bring their own domain. A certificate is only asked for when the app knows that domain.
+	# The backend knows its own address and the domains customers bring. A certificate is only asked for when it knows the name.
 	on_demand_tls {
 		ask http://api:4200/api/public/site
 	}
 }
-(app) {
-	encode zstd gzip
-	header Strict-Transport-Security "max-age=31536000"
-	reverse_proxy web:3200
-}
-{$APP_URL} {
-	import app
+http:// {
+	redir https://{host}{uri} permanent
 }
 https:// {
 	tls {
 		on_demand
 	}
-	import app
+	encode zstd gzip
+	header Strict-Transport-Security "max-age=31536000"
+	reverse_proxy web:3200
 }

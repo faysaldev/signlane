@@ -8,7 +8,6 @@ services:
   caddy:
     <<: *steady
     image: caddy:2-alpine
-    environment: { APP_URL: "${APP_URL}", ACME_EMAIL: "${ACME_EMAIL}" }
     ports: ["80:80", "443:443", "443:443/udp"]
     volumes: ["./ops/Caddyfile:/etc/caddy/Caddyfile:ro", "caddydata:/data"]
     depends_on: [web]

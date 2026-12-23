@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { Toaster } from 'sonner';
 import { PhoneApp } from '@/components/app/install';
 import { ClickRing } from '@/components/click-ring';
+import { siteUrl } from '@/lib/site';
 import './globals.css';
 
 const jakarta = Plus_Jakarta_Sans({ subsets: ['latin', 'latin-ext'], variable: '--font-jakarta' });
@@ -14,15 +15,15 @@ const s2 = Dancing_Script({ subsets: ['latin', 'latin-ext'], variable: '--font-s
 const s3 = Caveat({ subsets: ['latin', 'latin-ext'], variable: '--font-script-3', preload: false });
 const s4 = Sacramento({ weight: '400', subsets: ['latin', 'latin-ext'], variable: '--font-script-4', preload: false });
 
-export const metadata: Metadata = {
-  metadataBase: new URL(process.env.APP_URL ?? 'http://localhost:3200'),
+export const generateMetadata = async (): Promise<Metadata> => ({
+  metadataBase: new URL(await siteUrl()),
   applicationName: APP_NAME,
   title: { default: `${APP_NAME} | E-signatures and proposals`, template: `%s | ${APP_NAME}` },
   description: `${APP_TAGLINE} Create proposals, sign PDFs, request signatures and track every agreement with ${APP_NAME}.`,
   appleWebApp: { capable: true, title: APP_NAME, statusBarStyle: 'default' },
   openGraph: { siteName: APP_NAME, type: 'website' },
   twitter: { card: 'summary_large_image' },
-};
+});
 export const viewport: Viewport = { themeColor: '#F2F2ED' };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

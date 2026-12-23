@@ -16,17 +16,11 @@ Or in Docker. It joins the server's Docker network, so the server has to be runn
 
 ## Settings
 
-| Name | Meaning |
-|---|---|
-| `APP_URL` | The address people open. The same as in `esign-server` |
-| `API_URL` | Where the API answers, for `pnpm dev` and `pnpm build` |
-| `DOCKER_API_URL` | The same, seen from inside Docker |
-| `S3_PUBLIC_ENDPOINT` | Where the browser loads files from. The same as in `esign-server` |
-| `ACME_EMAIL` | Production only, for messages about the HTTPS certificate |
+There is one: `API_URL`, the address where the backend answers. It is `http://localhost:4200` in `.env.example`, and written into the build, so build again after changing it. The browser never calls that address directly: the website passes `/api` on, which keeps login cookies on one address.
 
-`APP_URL` (for shared image links), `API_URL`, `DOCKER_API_URL` and `S3_PUBLIC_ENDPOINT` are written into the build, so build again after changing them. The browser never calls the API directly: the website passes `/api` on, which keeps login cookies on one address.
+Everything else, such as the public address and where files are stored, is set in `esign-server`. The website asks for it while it runs.
 
-**On another machine than the server**, set `DOCKER_API_URL` to an address that reaches the API and `SERVER_NETWORK` to a Docker network that exists there.
+In Docker you need no `.env` at all, because the backend is always called `api` there. When it runs on another machine, change that one address and the network in `docker-compose.yml`.
 
 ## Scripts
 

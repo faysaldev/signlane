@@ -31,6 +31,7 @@ export default defineConfig({
     { command: 'node e2e/services.mjs', env: { APP_URL }, wait: { stdout: /Services running/ }, stdout: 'pipe', timeout: 10_000 },
     { command: 'pnpm exec prisma generate && pnpm exec prisma migrate deploy && pnpm build && node dist/server.js', cwd: SERVER, url: `${API_URL}/api/health`, env: apiEnv, timeout: 90_000 },
     { command: 'until curl -sf http://localhost:4210/api/health >/dev/null; do sleep 0.3; done; exec node dist/worker.js', cwd: SERVER, env: apiEnv, wait: { stdout: /Worker running/ }, stdout: 'pipe', timeout: 90_000 },
-    { command: 'pnpm build && pnpm exec next start -p 3210', url: APP_URL, env, timeout: 120_000 },
+    // The website gets one setting, like everywhere else.
+    { command: 'pnpm build && pnpm exec next start -p 3210', url: APP_URL, env: { NODE_ENV: 'production', NEXT_DIST_DIR: '.next-e2e', API_URL }, timeout: 120_000 },
   ],
 });

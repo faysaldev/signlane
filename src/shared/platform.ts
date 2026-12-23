@@ -192,4 +192,6 @@ export const v1CreateEnvelope = z.strictObject({
 }).refine((b) => !!b.templateId !== b.documentIds.length > 0, { message: 'Give either documentIds or a templateId', path: ['documentIds'] });
 export const v1SigningUrlBody = z.strictObject({ origin: originValue });
 export const v1Url = z.object({ url: z.string(), expiresAt: z.iso.datetime() });
+/** What the website needs to know about itself. Nothing here is secret. */
+export interface SiteDto { appUrl: string; files: string }
 export const siteQuery = z.strictObject({ domain: z.string().trim().toLowerCase().max(253) });
