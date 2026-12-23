@@ -1,5 +1,5 @@
 'use client';
-import { BuildingsIcon, CodeIcon, LightningIcon, PlugsConnectedIcon, PlusIcon, AddressBookIcon, ArrowsLeftRightIcon, ChartLineUpIcon, ChatsTeardropIcon, HandshakeIcon, PresentationIcon, SealCheckIcon, TagIcon, CaretDoubleLeftIcon, ChartBarIcon, CheckIcon, CreditCardIcon, DotsThreeVerticalIcon, FileTextIcon, GearSixIcon, type Icon, LinkSimpleIcon, ListIcon, MagnifyingGlassIcon, PaintBrushIcon, PaperPlaneTiltIcon, PencilSimpleLineIcon, PushPinIcon, SignOutIcon, SignatureIcon, SquaresFourIcon, StackIcon, UploadSimpleIcon, UsersIcon, UsersThreeIcon, XIcon } from '@phosphor-icons/react';
+import { BuildingsIcon, CodeIcon, LightningIcon, PlugsConnectedIcon, PlusIcon, AddressBookIcon, ArrowsLeftRightIcon, ChartLineUpIcon, ChatsTeardropIcon, HandshakeIcon, PresentationIcon, SealCheckIcon, TagIcon, CaretDoubleLeftIcon, CaretDownIcon, ChartBarIcon, CheckIcon, CreditCardIcon, DotsThreeVerticalIcon, FileTextIcon, GearSixIcon, type Icon, LinkSimpleIcon, ListIcon, MagnifyingGlassIcon, PaintBrushIcon, PaperPlaneTiltIcon, PencilSimpleLineIcon, PushPinIcon, SignOutIcon, SignatureIcon, SquaresFourIcon, StackIcon, UploadSimpleIcon, UsersIcon, UsersThreeIcon, XIcon } from '@phosphor-icons/react';
 import { APP_NAME, type Feature, newWorkspaceBody, type Permission, PLAN_TITLES, ROLES, type UserDto } from '@/shared';
 import { cn } from 'cn';
 import dynamic from 'next/dynamic';
@@ -55,7 +55,10 @@ const MANAGE: Item[] = [
   { href: '/brand', label: 'Brand', icon: PaintBrushIcon, needs: 'brand' },
   { href: '/billing', label: 'Plan and billing', icon: CreditCardIcon, needs: 'billing' },
 ];
-const SUPPORT: Item[] = [{ href: '/settings', label: 'Settings', icon: GearSixIcon }];
+const SETTINGS: Item[] = [{ href: '/settings', label: 'Settings', icon: GearSixIcon }];
+/** Folded until someone opens them, so the menu stays short. */
+const GROUPS = [['Sales', SELL], ['Manage', MANAGE]] as const;
+const at = (path: string, i: Item) => path === i.href || path.startsWith(`${i.href}/`);
 
 export function Avatar({ name, className }: { name: string; className?: string }) {
   const initials = name.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
@@ -69,12 +72,23 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { data: me, error } = useMe();
   const toSign = useInbox().data?.items.length ?? 0, sells = !!me?.workspace.plan.limits.proposals, toReview = useReviews(sells && me.workspace.can.includes('send')).data?.items.length ?? 0;
   const [collapsed, setCollapsed] = useState(false);
-  const [menu, setMenu] = useState(false);
+  const [menu, setMenu] = useState(false), [unfolded, setUnfolded] = useState<string[]>([]);
   const [search, setSearch] = useState(false), [opening, setOpening] = useState(false);
   const loggedOut = error instanceof ApiError && error.status === 401;
 
   useEffect(() => { setCollapsed(localStorage.getItem('sidebar') === 'small'); }, []);
   useEffect(() => { setMenu(false); }, [path]);
+  // What someone opened stays open on this device, and so does the group of the current page.
+  useEffect(() => {
+    let kept: string[] = [];
+    try { kept = (localStorage.getItem('menu-open') ?? '').split(','); } catch { /* storage can be switched off */ }
+    setUnfolded((now) => [...new Set([...now, ...kept, ...GROUPS.filter(([, items]) => items.some((i) => at(path, i))).map(([name]) => name)])]);
+  }, [path]);
+  const fold = (name: string) => {
+    const next = unfolded.includes(name) ? unfolded.filter((n) => n !== name) : [...unfolded, name];
+    setUnfolded(next);
+    try { localStorage.setItem('menu-open', next.filter(Boolean).join(',')); } catch { /* storage can be switched off */ }
+  };
   useEffect(() => { if (loggedOut) router.replace(`/login?next=${encodeURIComponent(path)}`); }, [loggedOut, path, router]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setSearch(true); } };
@@ -86,16 +100,17 @@ export function AppShell({ children }: { children: ReactNode }) {
   // One open document, room or agreement brings its own bar, with its own help button.
   const small = collapsed && !menu, framed = !/^\/(proposals|documents|envelopes|negotiations|rooms)\/./.test(path);
   const allowed = (i: Item) => (!i.needs || !!me?.workspace.can.includes(i.needs)) && (!i.feature || !!me?.workspace.plan.limits[i.feature]);
-  const link = ({ href, label, icon: I }: Item) => {
-    const pinned = prefs.pins.includes(href), count = href === '/inbox' ? toSign : href === '/reviews' ? toReview : 0, active = path === href || path.startsWith(`${href}/`);
+  const waiting = (href: string) => (href === '/inbox' ? toSign : href === '/reviews' ? toReview : 0);
+  const link = (item: Item) => {
+    const { href, label, icon: I } = item, pinned = prefs.pins.includes(href), count = waiting(href), active = at(path, item);
     return (
       <div key={href} className="group/item relative shrink-0"><Link href={href} aria-current={active ? 'page' : undefined} title={small ? label : undefined}
         className={cn('flex h-10 items-center gap-3 shrink-0 rounded-xl px-3 text-sm transition-[background-color,box-shadow] duration-200', small ? 'justify-center px-0' : 'pr-9', 'scroll-mb-16', active ? 'bg-raised text-foreground shadow-soft' : 'text-menu hover:bg-well')}>
         <I size={18} /><span className={small ? 'sr-only' : 'flex-1'}>{label}</span>{count > 0 && !small && <span className="rounded-full bg-primary px-2 text-xs font-medium leading-5 text-primary-foreground">{count}<span className="sr-only"> waiting</span></span>}
-      </Link>{!small && <button type="button" aria-label={pinned ? `Unpin ${label}` : `Pin ${label} to the top`} onClick={() => void save({ pins: pinned ? prefs.pins.filter((p) => p !== href) : [...prefs.pins, href].slice(-12) })} className={cn('absolute right-1.5 top-1.5 rounded-lg p-1.5 text-menu transition-opacity duration-200 hover:bg-segment focus-visible:opacity-100 group-hover/item:opacity-100 max-lg:opacity-100', pinned ? 'opacity-70' : 'opacity-0')}><PushPinIcon size={15} weight={pinned ? 'fill' : 'regular'} /></button>}</div>
+      </Link>{!small && <button type="button" aria-label={pinned ? `Unpin ${label}` : `Pin ${label} to the top`} onClick={() => void save({ pins: pinned ? prefs.pins.filter((p) => p !== href) : [...prefs.pins, href].slice(-12) })} className={cn('absolute right-1.5 top-1.5 rounded-lg p-1.5 text-menu transition-opacity duration-200 hover:bg-segment focus-visible:opacity-100 group-hover/item:opacity-100 max-lg:opacity-100', pinned || active ? 'opacity-70' : 'opacity-0')}><PushPinIcon size={15} weight={pinned ? 'fill' : 'regular'} /></button>}</div>
     );
   };
-  const every = [...NAV, ...SELL, ...MANAGE, ...SUPPORT].filter(allowed), pinned = prefs.pins.flatMap((p) => every.filter((i) => i.href === p)), rest = (i: Item) => allowed(i) && !prefs.pins.includes(i.href);
+  const every = [...NAV, ...SELL, ...MANAGE, ...SETTINGS].filter(allowed), pinned = prefs.pins.flatMap((p) => every.filter((i) => i.href === p)), rest = (i: Item) => allowed(i) && !prefs.pins.includes(i.href);
   return (
     <div className="flex h-dvh flex-col bg-frame lg:flex-row">
       <header className="flex items-center justify-between px-4 py-3 lg:hidden">
@@ -118,22 +133,26 @@ export function AppShell({ children }: { children: ReactNode }) {
           {pinned.length > 0 && <>{!small && <p className="px-1 pb-1 text-xs uppercase tracking-wider text-muted-foreground">Pinned</p>}{pinned.map(link)}</>}
           {!small && <p className={cn('px-1 pb-1 text-xs uppercase tracking-wider text-muted-foreground', pinned.length > 0 && 'pt-4')}>Workspace</p>}
           {NAV.filter(rest).map(link)}
-          {!small && <p className="px-1 pb-1 pt-4 text-xs uppercase tracking-wider text-muted-foreground">Sales</p>}
-          {SELL.filter(rest).map(link)}
-          {!small && <p className="px-1 pb-1 pt-4 text-xs uppercase tracking-wider text-muted-foreground">Manage</p>}
-          {MANAGE.filter(rest).map(link)}
-          {!small && <p className="px-1 pb-1 pt-4 text-xs uppercase tracking-wider text-muted-foreground">Support</p>}
-          {SUPPORT.filter(rest).map(link)}
+          {GROUPS.map(([name, all]) => {
+            const items = all.filter(rest), shown = small || unfolded.includes(name), count = items.reduce((n, i) => n + waiting(i.href), 0);
+            return items.length > 0 && <div key={name} className="flex shrink-0 flex-col gap-0.5">
+              {!small && <button type="button" aria-expanded={shown} onClick={(e) => { const group = e.currentTarget.parentElement; fold(name); requestAnimationFrame(() => group?.scrollIntoView({ block: 'nearest' })); }} className="mt-2 flex h-9 items-center gap-2 rounded-xl px-1 text-xs uppercase tracking-wider text-muted-foreground transition-colors duration-200 hover:bg-well hover:text-foreground">
+                <span className="flex-1 text-left">{name}</span>{!shown && count > 0 && <span className="rounded-full bg-primary px-2 font-medium leading-5 text-primary-foreground">{count}<span className="sr-only"> waiting</span></span>}<CaretDownIcon size={12} className={cn('mr-2 transition-transform duration-300 ease-enter', shown && 'rotate-180')} /></button>}
+              {shown && items.map(link)}
+            </div>;
+          })}
+          {SETTINGS.filter(rest).map(link)}
         </Menu>}
         {!small && <UpgradeCard />}
         <div className="mt-auto border-t border-dashed border-input pt-3">
           <DropdownMenu>
             <DropdownMenuTrigger className={cn('flex w-full items-center gap-3 rounded-xl p-1.5 text-left hover:bg-well', small && 'justify-center')}>
               <Avatar name={me?.name ?? ''} /><span className="sr-only">Account menu</span>
-              {!small && <><span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{me?.name ?? '\u00a0'}</span><span className="block truncate text-xs text-muted-foreground">{me && me.workspaces.length > 1 ? me.workspace.name : me?.email}</span></span><DotsThreeVerticalIcon size={18} /></>}
+              {!small && <><span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{me?.name ?? '\u00a0'}</span><span className="block truncate text-xs text-muted-foreground">{me?.workspace.name}</span><span className="block truncate text-xs text-muted-foreground">{me ? standing(me) : '\u00a0'}</span></span><DotsThreeVerticalIcon size={18} /></>}
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="w-60">
-              {me && me.workspaces.length > 1 && <><DropdownMenuLabel>Workspace</DropdownMenuLabel>{me.workspaces.map((w) => <DropdownMenuItem key={w.id} disabled={w.id === me.workspace.id} onSelect={() => void switchTo(w.id)}><UsersThreeIcon /><span className="min-w-0 flex-1"><span className="block truncate">{w.name}</span><span className="block text-xs text-menu">{ROLES[w.role].name}</span></span>{w.id === me.workspace.id && <CheckIcon aria-label="Current" />}</DropdownMenuItem>)}<DropdownMenuSeparator /></>}
+            <DropdownMenuContent align="start" className="w-64">
+              {me && <><div className="space-y-0.5 px-2 py-1.5 text-sm"><p className="font-medium">{me.name}</p><p className="text-xs text-menu wrap-anywhere">{me.email}</p><p className="pt-1 text-xs text-menu wrap-anywhere">{me.workspace.name}, {standing(me)}</p></div><DropdownMenuSeparator /></>}
+              {me && me.workspaces.length > 1 && <><DropdownMenuLabel>Switch workspace</DropdownMenuLabel>{me.workspaces.map((w) => <DropdownMenuItem key={w.id} disabled={w.id === me.workspace.id} onSelect={() => void switchTo(w.id)}><UsersThreeIcon /><span className="min-w-0 flex-1"><span className="block truncate">{w.name}</span><span className="block text-xs text-menu">{ROLES[w.role].name}</span></span>{w.id === me.workspace.id && <CheckIcon aria-label="Current" />}</DropdownMenuItem>)}<DropdownMenuSeparator /></>}
               {me && !me.sso && <DropdownMenuItem onSelect={() => setOpening(true)}><PlusIcon />New workspace</DropdownMenuItem>}
               <DropdownMenuItem asChild><Link href="/settings"><GearSixIcon />Settings</Link></DropdownMenuItem>
               <DropdownMenuItem onSelect={async () => {
@@ -152,12 +171,15 @@ export function AppShell({ children }: { children: ReactNode }) {
     </div>
   );
 }
+/** The role of this person and the plan of the workspace. */
+const standing = (me: UserDto) => `${ROLES[me.workspace.role].name}, ${PLAN_TITLES[me.workspace.plan.name]} ${me.workspace.plan.status === 'trial' ? 'trial' : 'plan'}`;
 /** The main menu. Its lower edge fades while there is more to scroll to, and the current page is always in view. */
 function Menu({ path, children }: { path: string; children: ReactNode }) {
   const ref = useRef<HTMLElement>(null), [more, setMore] = useState(false);
   const look = () => { const n = ref.current; if (n) setMore(n.scrollHeight - n.scrollTop - n.clientHeight > 8); };
   useEffect(() => { const n = ref.current!, o = new ResizeObserver(look); o.observe(n); return () => o.disconnect(); }, []);
-  useEffect(() => { ref.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest' }); look(); }, [path]);
+  useEffect(() => { ref.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest' }); }, [path]);
+  useEffect(look); // a group that opens or folds changes the length
   return <nav ref={ref} onScroll={look} aria-label="Main" className={cn('-mx-1 mt-4 flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-1 pb-3', more && 'mask-b-from-[calc(100%-3.5rem)]')}>{children}</nav>;
 }
 function NewWorkspace() {
@@ -193,10 +215,10 @@ function UpgradeCard() {
     </div>
   );
 }
-export function PageFrame({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
+export function PageFrame({ title, tab = title, action, children }: { title: string; /** The name in the browser tab, when it says more than the heading. */ tab?: string; action?: ReactNode; children: ReactNode }) {
   return (
     <div className="flex h-full flex-col">
-      <title>{`${title} | ${APP_NAME}`}</title>
+      <title>{`${tab} | ${APP_NAME}`}</title>
       <div className="flex min-h-16 items-center justify-between gap-4 border-b px-4 py-3 sm:px-8 lg:px-10"><h1 className="text-xl">{title}</h1><div className="flex items-center gap-2">{action}<HelpButton className="rounded-xl border p-2.5 transition-colors duration-200 hover:bg-segment max-sm:hidden" /><Bell /></div></div>
       <div tabIndex={0} role="group" aria-label={title} className="min-h-0 flex-1 space-y-8 overflow-y-auto px-4 py-6 outline-none focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-ring/50 sm:px-8 lg:px-10">{children}</div>
     </div>

@@ -188,6 +188,7 @@ test('team: invite, roles, a shared template, removal', async ({ browser }) => {
   await guest.getByRole('link', { name: 'Log in to join' }).click(); await guest.getByLabel('Email').fill(email); await guest.getByLabel('Password').fill(PASSWORD); await guest.getByRole('button', { name: 'Log in' }).click();
   await guest.getByRole('button', { name: 'Join the team' }).click(); await expect(guest).toHaveURL(/dashboard/);
   const menu = guest.getByRole('navigation', { name: 'Main' });
+  await menu.getByRole('button', { name: 'Manage' }).click();
   await expect(menu.getByRole('link', { name: 'Team' })).toBeVisible();
   for (const hidden of ['Bulk send', 'Public forms', 'Contacts', 'Reports', 'Brand', 'Plan and billing']) await expect(menu.getByRole('link', { name: hidden })).toHaveCount(0);
   await expect(guest.getByRole('button', { name: 'Upload a file' })).toHaveCount(0);

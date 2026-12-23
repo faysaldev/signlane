@@ -10,6 +10,7 @@ import { FormField, FormProblem, SubmitButton, useZodForm } from '@/components/f
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { api, errorMessage, json } from '@/lib/api';
+import { useMe } from '@/lib/hooks';
 
 export default function BrandPage() {
   const on = useFeature('branding'), { data, error, mutate } = useSWR<BrandSettingsDto>('/brand', api, { revalidateOnFocus: false });
@@ -20,6 +21,7 @@ function Editor({ brand, save }: { brand: BrandSettingsDto; save: (b: BrandSetti
   const [name, setName] = useState(brand.name), [color, setColor] = useState(brand.color), [text, setText] = useState(brand.emailText), [busy, setBusy] = useState(false);
   useEffect(() => { setColor(brand.color); }, [brand.color]);
   const f = useZodForm(brandBody, async (body) => { await save(await api('/brand', json(body, 'PUT'))); toast('Brand saved.'); }, () => ({ name, color, emailText: text }));
+  const team = useMe().data?.workspace.name ?? 'Your team';
   const shown = /^#[0-9a-fA-F]{6}$/.test(color) ? color : brand.color;
   async function logo(file: File | undefined) {
     if (!file) return;
@@ -39,7 +41,7 @@ function Editor({ brand, save }: { brand: BrandSettingsDto; save: (b: BrandSetti
           <div className="space-y-2"><Label htmlFor="email-text">Text at the end of emails (optional)</Label><textarea id="email-text" rows={3} maxLength={500} value={text} onChange={(e) => setText(e.target.value)} className="w-full rounded-lg border border-input bg-panel p-3 text-sm shadow-xs" /></div><SubmitButton busy={f.busy}>Save brand</SubmitButton></form>
       </section>
       <section className={box} aria-label="Preview"><h2 className="text-xl">What signers see</h2>
-        <div className="rounded-2xl bg-frame p-4"><div className="space-y-4 rounded-2xl paper bg-white p-6 shadow-soft">{brand.logoUrl ? <BrandLogo brand={brand} /> : <p className="text-lg font-medium">{name || 'Your team'}</p>}<p className="text-sm">{name || 'Your team'} asks you to sign a document.</p><span className="inline-flex h-11 items-center rounded-lg px-5 text-sm font-medium" style={{ background: shown, color: textOn(shown) }}>Review and sign</span>{text && <p className="whitespace-pre-line break-words text-sm text-muted-foreground">{text}</p>}</div></div>
+        <div className="rounded-2xl bg-frame p-4"><div className="space-y-4 rounded-2xl paper bg-white p-6 shadow-soft">{brand.logoUrl ? <BrandLogo brand={brand} /> : <p className="text-lg font-medium">{name.trim() || team}</p>}<p className="text-sm">{name.trim() || team} asks you to sign a document.</p><span className="inline-flex h-11 items-center rounded-lg px-5 text-sm font-medium" style={{ background: shown, color: textOn(shown) }}>Review and sign</span>{text && <p className="whitespace-pre-line break-words text-sm text-muted-foreground">{text}</p>}</div></div>
       </section>
     </div>
   );

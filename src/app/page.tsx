@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { Folder, SignaturePaper } from '@/components/art/folder';
 import { HeroDemo } from '@/components/landing/demo';
 import { QuestionData, Questions } from '@/components/landing/page';
+import { ProposalDemo } from '@/components/landing/proposal';
 import { Reveal, Tagline } from '@/components/landing/reveal';
 import { SiteFooter, SiteHeader } from '@/components/landing/site';
 import { Button } from '@/components/ui/button';
@@ -27,11 +28,12 @@ const STEPS = [
   { tone: 'teal' as const, title: 'Download the signed copy', text: 'Your fields become part of the page.' },
 ];
 const USES = [
-  { icon: HouseLineIcon, title: 'Property', text: 'Leases, renewals and house rules, signed by every tenant in the order you choose.' },
-  { icon: IdentificationCardIcon, title: 'Hiring', text: 'Offer letters and policies. Send one to each new person from a template.' },
-  { icon: HandshakeIcon, title: 'Sales', text: 'Proposals with a price table. Your client picks options, accepts and signs on one page.' },
-  { icon: BriefcaseIcon, title: 'Freelance work', text: 'Service agreements and confidentiality agreements, ready to fill in and send.' },
+  { icon: HouseLineIcon, id: 'property', title: 'Property', text: 'Leases, renewals and house rules, signed by every tenant in the order you choose.' },
+  { icon: IdentificationCardIcon, id: 'hiring', title: 'Hiring', text: 'Offer letters and policies. Send one to each new person from a template.' },
+  { icon: HandshakeIcon, id: 'sales', title: 'Sales', text: 'Proposals with a price table. Your client picks options, accepts and signs on one page.' },
+  { icon: BriefcaseIcon, id: 'freelance', title: 'Freelance work', text: 'Service agreements and confidentiality agreements, ready to fill in and send.' },
 ];
+const OFFERS = ['See when your client opens it and how long they spend on each page.', 'Answer your client’s questions on the same page.', 'Ask for a deposit after the signature, once you connect Stripe.'];
 const SAFE = ['Files sit in private storage, and each download link stops working after five minutes.', 'Every step is recorded with its time and printed on the certificate.', 'Two factor login, and login with your face or fingerprint.'];
 const cta = <Button asChild size="lg"><Link href="/signup">Sign your first PDF</Link></Button>;
 
@@ -57,9 +59,14 @@ export default function LandingPage() {
           <Reveal><h2 className="text-center text-3xl sm:text-5xl">How it works</h2></Reveal>
           <ol className="mt-14 grid gap-4 md:grid-cols-3">{STEPS.map((s, i) => <li key={s.title}><Reveal delay={i * 0.07} className="group flex h-full flex-col items-center rounded-card bg-white p-8 text-center shadow-soft"><Folder tone={s.tone} papers={s.tone === 'orange' ? <SignaturePaper /> : undefined} /><h3 className="mt-6 text-xl">{i + 1}. {s.title}</h3><p className="mt-2 text-muted-foreground">{s.text}</p></Reveal></li>)}</ol>
         </section>
+        <section id="proposals" className="mx-auto grid max-w-6xl scroll-mt-24 items-center gap-10 px-4 pb-24 md:grid-cols-2">
+          <Reveal><h2 className="text-3xl text-balance sm:text-5xl">Proposals your client can say yes to</h2><p className="mt-5 max-w-md text-pretty text-muted-foreground">Write the offer, add a price table and send one link. Your client picks the options they want, sees the total and signs on the same page.</p>
+            <ul className="mt-6 space-y-3">{OFFERS.map((t) => <li key={t} className="flex gap-3"><CheckIcon size={20} weight="bold" className="mt-0.5 shrink-0 text-good" />{t}</li>)}</ul></Reveal>
+          <Reveal delay={0.07}><ProposalDemo /></Reveal>
+        </section>
         <section id="uses" className="mx-2 rounded-panel bg-white px-4 py-24">
           <div className="mx-auto max-w-6xl"><Reveal><h2 className="mx-auto max-w-[680px] text-center text-3xl sm:text-5xl">For the papers you send every week</h2></Reveal>
-            <div className="mt-14 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{USES.map((u, i) => <Reveal key={u.title} delay={i * 0.07} className="rounded-card border bg-tile p-6"><u.icon size={28} /><h3 className="mt-5 text-xl">{u.title}</h3><p className="mt-2 text-muted-foreground">{u.text}</p></Reveal>)}</div></div>
+            <div className="mt-14 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{USES.map((u, i) => <Reveal key={u.title} delay={i * 0.07} className="rounded-card border bg-tile p-6"><u.icon size={28} /><h3 className="mt-5 text-xl">{u.title}</h3><p className="mt-2 text-muted-foreground">{u.text}</p><Link href={`/use-cases#${u.id}`} className="mt-4 inline-block rounded-lg py-1 text-sm font-medium underline underline-offset-4">See how<span className="sr-only"> it works for {u.title.toLowerCase()}</span></Link></Reveal>)}</div></div>
         </section>
         <section className="mx-auto grid max-w-6xl items-center gap-10 px-4 py-24 md:grid-cols-2">
           <Reveal><h2 className="text-3xl text-balance sm:text-5xl">Your documents stay private</h2><p className="mt-5 max-w-md text-muted-foreground">Only you, the people you send them to, and the owner and admins of your team can open them.</p><Button asChild variant="outline" className="mt-8"><Link href="/security">How we keep documents safe</Link></Button></Reveal>

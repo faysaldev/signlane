@@ -4,8 +4,8 @@ import { CheckCircleIcon, FilePdfIcon, QuestionIcon, WarningCircleIcon } from '@
 import { cn } from 'cn';
 import Link from 'next/link';
 import { useState } from 'react';
+import { SmallLinks } from '@/components/landing/site';
 import { Logo } from '@/components/logo';
-import { Button } from '@/components/ui/button';
 import { api, errorMessage, json } from '@/lib/api';
 import { dateTime, plural } from '@/lib/format';
 
@@ -52,7 +52,7 @@ export function Checker() {
         </label>
         <div role="status">{look && result && <div className="animate-enter space-y-2 rounded-card p-6" style={{ background: look.bg }}><look.icon size={34} weight="fill" className="mx-auto" style={{ color: look.color }} /><h2 className="text-xl">{look.title}</h2><p className="break-words text-sm text-menu">{result.kind === 'valid' ? `${result.name} was completed on ${dateTime(result.info.completedAt!)} and signed by ${plural(result.info.signedBy!, 'person', 'people')}.` : result.kind === 'altered' ? `${result.name} carries our seal, but it is not the file we made. Ask the sender for the original copy.` : result.kind === 'unknown' ? `${result.name} was not completed with ${APP_NAME}, or it is an unsigned copy.` : 'text' in result ? result.text : ''}</p></div>}</div>
       </div>
-      <Button asChild variant="link" className="text-muted-foreground"><Link href="/">Go to the start page</Link></Button>
+      <SmallLinks />
     </main>
   );
 }

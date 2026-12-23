@@ -11,7 +11,7 @@ export const SiteHeader = ({ current }: { current?: string }) => (
   </header>
 );
 const COLUMNS = [
-  ['Product', [['/#how', 'How it works'], ['/pricing', 'Pricing'], ['/verify', 'Check a signed PDF']]],
+  ['Product', [['/#how', 'How it works'], ['/use-cases', 'Use cases'], ['/template-gallery', 'Templates'], ['/pricing', 'Pricing'], ['/verify', 'Check a signed PDF'], ['/changelog', 'What is new']]],
   ['Support', [['/help', 'Help'], ['/faq', 'Questions and answers'], ['/contact', 'Contact']]],
   ['Company', [['/about', 'About'], ['/security', 'Security'], ['/privacy', 'Privacy'], ['/privacy#cookies', 'Cookies'], ['/terms', 'Terms']]],
 ] as const;
@@ -22,4 +22,4 @@ export const SiteFooter = () => (
   </footer>
 );
 /** Below the login and link pages, which have no header. */
-export const SmallLinks = () => <nav aria-label="More" className="flex flex-wrap justify-center gap-x-5 text-sm">{[['/', 'Start page'], ['/help', 'Help'], ['/contact', 'Contact'], ['/privacy', 'Privacy'], ['/terms', 'Terms']].map(([href, label]) => <Link key={href} href={href!} className="py-1.5 hover:underline">{label}</Link>)}</nav>;
+export const SmallLinks = () => <nav aria-label="More" className="flex flex-wrap justify-center gap-x-5 text-sm">{[['/', 'Start page'], ['/about', 'About'], ['/help', 'Help'], ['/faq', 'Questions'], ['/contact', 'Contact'], ['/security', 'Security'], ['/privacy', 'Privacy'], ['/terms', 'Terms']].map(([href, label]) => <Link key={href} href={href!} className="py-1.5 hover:underline">{label}</Link>)}</nav>;

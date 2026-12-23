@@ -35,3 +35,18 @@ test('public pages for visitors and search engines', async ({ page, request }) =
   await page.goto('/'); const links = await page.locator('a[href^="/"]').evaluateAll((a) => [...new Set(a.map((x) => x.getAttribute('href')!.split('#')[0] || '/'))]);
   for (const l of links) expect((await request.get(l)).status(), l).toBe(200);
 });
+test('the example proposal adds up, and use cases open from the landing page', async ({ page }) => {
+  await page.goto('/'); const total = page.locator('#proposals output'); await expect(total).toHaveText('$6,175.00');
+  await page.getByLabel('Second language').check(); await expect(total).toHaveText('$7,065.00'); await page.getByLabel('Photo day').uncheck(); await expect(total).toHaveText('$6,420.00');
+  await page.getByRole('link', { name: 'See how it works for hiring' }).click(); await expect(page).toHaveURL(/use-cases#hiring/); await expect(page.getByRole('heading', { name: 'Hiring' })).toBeInViewport();
+});
+test('the menu folds, and says where you are', async ({ page }) => {
+  await account(page); await page.goto('/dashboard'); const nav = page.getByRole('navigation', { name: 'Main' }), sales = nav.getByRole('button', { name: 'Sales', exact: true });
+  await expect(nav.getByRole('link', { name: 'My files' })).toBeVisible(); await expect(nav.getByRole('link', { name: 'Proposals' })).toHaveCount(0);
+  await sales.click(); await expect(nav.getByRole('link', { name: 'Proposals' })).toBeVisible(); await page.reload(); await expect(nav.getByRole('link', { name: 'Proposals' })).toBeVisible();
+  await sales.click(); await page.reload(); await expect(nav.getByRole('link', { name: 'My files' })).toBeVisible(); await expect(nav.getByRole('link', { name: 'Proposals' })).toHaveCount(0);
+  await expect(page.getByText('Start signing')).toBeVisible();
+  await page.goto('/brand'); await expect(nav.getByRole('link', { name: 'Brand' })).toHaveAttribute('aria-current', 'page'); await expect(page.getByRole('region', { name: 'Preview' })).toContainText("Maya Collins's workspace asks you to sign a document.");
+  await page.getByRole('button', { name: 'Account menu' }).click(); await expect(page.getByRole('menu').getByText(/Owner, Business trial/)).toBeVisible(); await expect(page.getByRole('menu').getByText(/@example\.test/)).toBeVisible(); await page.keyboard.press('Escape');
+  for (const [path, title] of [['/settings', 'Settings | SignLane'], ['/settings/apps', 'Devices and apps, settings | SignLane'], ['/settings/log', 'Team history, settings | SignLane']] as const) { await page.goto(path); await expect(page).toHaveTitle(title); }
+});

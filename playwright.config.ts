@@ -6,7 +6,7 @@ process.loadEnvFile(`${SERVER}/.env`);
 // A production build on its own ports, using the test database, Redis index and bucket.
 const APP_URL = 'http://localhost:3210', API_URL = 'http://localhost:4210';
 const env = {
-  ...(process.env as Record<string, string>), NODE_ENV: 'production', APP_URL, API_URL, PORT: '4210',
+  ...(process.env as Record<string, string>), NODE_ENV: 'production', APP_URL, API_URL, PORT: '4210', S3_PUBLIC_ENDPOINT: 'http://localhost:9200', TRUST_PROXY_HOPS: '1',
   DATABASE_URL: process.env.DATABASE_URL!.replace(/\/[^/?]+(\?|$)/, '/esign_test$1'),
   REDIS_URL: process.env.REDIS_URL!.replace(/(:\d+)(\/\d*)?$/, '$1/2'),
   S3_BUCKET: 'esign-test', S3_CREATE_BUCKET: 'true', RATE_LIMIT_MULTIPLIER: '1000', CONVERTER_URL: 'http://localhost:3300', NEXT_DIST_DIR: '.next-e2e',

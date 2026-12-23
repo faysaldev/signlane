@@ -22,6 +22,7 @@ export default function DashboardPage() {
   const saved = useSignatures().data?.items.length ?? 0;
   const next = draft?.items[0], known = useStartReady();
   const waiting = inbox ? `${inbox} waiting for you` : draft ? (draft.total === 0 ? 'Nothing is waiting for you' : draft.total === 1 ? '1 draft to finish' : `${draft.total} drafts to finish`) : '\u00a0';
+  const idle = !inbox && draft?.total === 0; // nothing to go on with, so the card starts something new
   return (
     <PageFrame title="Overview">
       <section className="space-y-4">
@@ -31,7 +32,7 @@ export default function DashboardPage() {
             <Folder small tone="blue"><CloudArrowUpIcon size={34} className="text-[#4F8FD0]" /></Folder><span className="mt-3 text-sm font-medium sm:mt-4 sm:text-base">Import a file</span><span className="text-xs text-muted-foreground sm:text-sm">PDF, Word, Excel or a picture</span>
           </button>}
           <button className={card} style={{ '--i': 1 } as React.CSSProperties} onClick={() => (inbox || !may ? router.push('/inbox') : next ? router.push(documentHref(next)) : pick())}>
-            <Folder small tone="teal"><span className="rounded-full border border-white/40 bg-white/15 px-3 py-1 text-xs text-white">Sign now</span></Folder><span className="mt-3 text-sm font-medium sm:mt-4 sm:text-base">{inbox ? 'Sign requests' : 'Continue signing'}</span><span className="text-xs text-muted-foreground sm:text-sm">{waiting}</span>
+            <Folder small tone="teal"><span className="rounded-full border border-white/40 bg-white/15 px-3 py-1 text-xs text-white">Sign now</span></Folder><span className="mt-3 text-sm font-medium sm:mt-4 sm:text-base">{inbox || !may ? 'Sign requests' : idle ? 'Start signing' : 'Continue signing'}</span><span className="text-xs text-muted-foreground sm:text-sm">{idle && may ? 'Choose a file and sign it yourself' : waiting}</span>
           </button>
           {may && <button className={card} style={{ '--i': 2 } as React.CSSProperties} onClick={send}>
             <Folder small tone="blue"><PaperPlaneTiltIcon size={32} className="text-[#4F8FD0]" /></Folder><span className="mt-3 text-sm font-medium sm:mt-4 sm:text-base">Send for signature</span><span className="text-xs text-muted-foreground sm:text-sm">Choose a file, add people</span>
