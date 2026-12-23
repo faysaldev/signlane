@@ -16,7 +16,7 @@ Or in Docker. It joins the server's Docker network, so the server has to be runn
 
 ## Settings
 
-There is one: `API_URL`, the address where the backend answers. It is `http://localhost:4200` in `.env.example`, and written into the build, so build again after changing it. The browser never calls that address directly: the website passes `/api` on, which keeps login cookies on one address.
+There is one: `API_URL`, the address where the backend answers. It is `http://localhost:4002` in `.env.example`, and written into the build, so build again after changing it. The browser never calls that address directly: the website passes `/api` on, which keeps login cookies on one address.
 
 Everything else, such as the public address and where files are stored, is set in `esign-server`. The website asks for it while it runs.
 

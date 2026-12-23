@@ -5,7 +5,7 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY . .
 # The only thing written into the build: where the backend answers.
-ARG API_URL=http://api:4200
+ARG API_URL=http://api:4002
 ENV NEXT_OUTPUT=standalone NEXT_TELEMETRY_DISABLED=1
 RUN API_URL=$API_URL pnpm build
 

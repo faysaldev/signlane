@@ -1,7 +1,7 @@
 import type { NextConfig } from 'next';
 import { contentPolicy } from './src/lib/policy';
 
-const API = process.env.API_URL ?? 'http://localhost:4200';
+const API = process.env.API_URL ?? 'http://localhost:4002';
 
 const config: NextConfig = {
   // Written into the build. Everything else about this site comes from the backend while it runs (src/lib/site.ts).
