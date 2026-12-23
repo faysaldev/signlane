@@ -1,7 +1,6 @@
 'use client';
 import { type BrandDto, type Language, LANGUAGES, signCodeBody, type SignViewDto } from '@/shared';
 import { CheckCircleIcon, DownloadSimpleIcon } from '@phosphor-icons/react';
-import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
@@ -16,13 +15,11 @@ import { keepSession, keptSession, tell } from '@/lib/embed';
 import { bridge } from '@/lib/native';
 import { browserLang, LangProvider, useT } from '@/lib/lang';
 import { type Held, sendHeld, dropHeld, useHeld } from '@/lib/offline';
+import { Desk } from './desk';
 import { AGAIN, KEPT } from './waiting';
 import { ServiceWorker } from '@/components/app/install';
 import { PageLines } from '@/components/editor/skeleton';
 import { LanguagePicker } from './language-picker';
-const Desk = dynamic(() => import('./desk').then((m) => m.Desk), { ssr: false });
-// Almost everyone who comes here gets to the desk, so it is fetched next to the request and not after it.
-if (typeof window !== 'undefined') void import('./desk').catch(() => {});
 /** Links whose secret part did not reach the server yet, so trying again still works. */
 const unsent = new Map<string, string>();
 

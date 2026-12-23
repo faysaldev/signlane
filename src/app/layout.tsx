@@ -10,7 +10,7 @@ import './globals.css';
 
 const jakarta = Plus_Jakarta_Sans({ subsets: ['latin', 'latin-ext'], variable: '--font-jakarta' });
 const serif = Source_Serif_4({ subsets: ['latin', 'latin-ext'], variable: '--font-serif-text', preload: false });
-const s1 = Great_Vibes({ weight: '400', subsets: ['latin', 'latin-ext'], variable: '--font-script-1' });
+const s1 = Great_Vibes({ weight: '400', subsets: ['latin', 'latin-ext'], variable: '--font-script-1', preload: false });
 const s2 = Dancing_Script({ subsets: ['latin', 'latin-ext'], variable: '--font-script-2', preload: false });
 const s3 = Caveat({ subsets: ['latin', 'latin-ext'], variable: '--font-script-3', preload: false });
 const s4 = Sacramento({ weight: '400', subsets: ['latin', 'latin-ext'], variable: '--font-script-4', preload: false });
