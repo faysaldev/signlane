@@ -18,7 +18,8 @@ const s4 = Sacramento({ weight: '400', subsets: ['latin', 'latin-ext'], variable
 export const generateMetadata = async (): Promise<Metadata> => ({
   metadataBase: new URL(await siteUrl()),
   applicationName: APP_NAME,
-  title: { default: `${APP_NAME} | E-signatures and proposals`, template: `%s | ${APP_NAME}` },
+  // No default: it would win over the titles that pages set once they know the name of a document.
+  title: { default: '', template: `%s | ${APP_NAME}` },
   description: `${APP_TAGLINE} Create proposals, sign PDFs, request signatures and track every agreement with ${APP_NAME}.`,
   appleWebApp: { capable: true, title: APP_NAME, statusBarStyle: 'default' },
   openGraph: { siteName: APP_NAME, type: 'website' },

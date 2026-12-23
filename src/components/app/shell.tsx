@@ -196,7 +196,7 @@ function UpgradeCard() {
 export function PageFrame({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
   return (
     <div className="flex h-full flex-col">
-      <title>{title}</title>
+      <title>{`${title} | ${APP_NAME}`}</title>
       <div className="flex min-h-16 items-center justify-between gap-4 border-b px-4 py-3 sm:px-8 lg:px-10"><h1 className="text-xl">{title}</h1><div className="flex items-center gap-2">{action}<HelpButton className="rounded-xl border p-2.5 transition-colors duration-200 hover:bg-segment max-sm:hidden" /><Bell /></div></div>
       <div tabIndex={0} role="group" aria-label={title} className="min-h-0 flex-1 space-y-8 overflow-y-auto px-4 py-6 outline-none focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-ring/50 sm:px-8 lg:px-10">{children}</div>
     </div>

@@ -1,5 +1,5 @@
 'use client';
-import { codeBody, loginBody, ssoStartBody } from '@/shared';
+import { APP_NAME, codeBody, loginBody, ssoStartBody } from '@/shared';
 import { FingerprintIcon } from '@phosphor-icons/react';
 import { browserSupportsWebAuthn, startAuthentication } from '@simplewebauthn/browser';
 import Link from 'next/link';
@@ -47,7 +47,7 @@ export default function LoginPage() {
   if (unverified) return <CheckInbox email={unverified} />;
   if (step === 'code') return (
     <form key="code" onSubmit={code.onSubmit} noValidate className="animate-enter space-y-5">
-      <title>Two factor login</title>
+      <title>{`Two factor login | ${APP_NAME}`}</title>
       <div className="space-y-2"><h1 className="text-3xl">Enter your code</h1><p className="text-muted-foreground">Use the 6 digit code from your authenticator app, or one of your recovery codes.</p></div>
       <FormProblem>{code.problem?.message}</FormProblem>
       <FormField label="Code" name="code" autoComplete="one-time-code" autoFocus error={code.errors.code} />
@@ -56,7 +56,7 @@ export default function LoginPage() {
   );
   if (step === 'sso') return (
     <form key="sso" onSubmit={sso.onSubmit} noValidate className="animate-enter space-y-5">
-      <title>Single sign on</title>
+      <title>{`Single sign on | ${APP_NAME}`}</title>
       <div className="space-y-2"><h1 className="text-3xl">Single sign on</h1><p className="text-muted-foreground">Enter your work email. We take you to the login page of your company.</p></div>
       <FormProblem>{sso.problem?.message}</FormProblem>
       <FormField label="Work email" name="email" type="email" autoComplete="email" autoFocus error={sso.errors.email} />
@@ -66,7 +66,7 @@ export default function LoginPage() {
   );
   return (
     <form key="login" onSubmit={login.onSubmit} noValidate className="space-y-5">
-      <title>Log in</title>
+      <title>{`Log in | ${APP_NAME}`}</title>
       <div className="space-y-2"><h1 className="text-3xl">Welcome back</h1><p className="text-muted-foreground">Log in to your documents.</p></div>
       <FormProblem>{login.problem?.message ?? (keyProblem || undefined)}</FormProblem>
       <FormField label="Email" name="email" type="email" autoComplete="email" error={login.errors.email} />

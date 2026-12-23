@@ -15,6 +15,7 @@ export default function InvitePage() {
     const t = new URLSearchParams(location.hash.slice(1)).get('token') ?? sessionStorage.getItem(KEY) ?? '';
     if (t) { sessionStorage.setItem(KEY, t); history.replaceState(window.history.state, '', '/invite'); }
     setToken(t);
+    if (!t) return setProblem('Open the link in your invitation email. If you cannot find it, ask the person who invited you to send a new one. An invitation works for 7 days.');
     void (async () => {
       try { setInvite(await api<InviteViewDto>('/invites/view', json({ token: t }))); } catch (e) { setProblem(e instanceof ApiError && e.status === 400 ? 'This link is not complete. Open it from the email again.' : errorMessage(e)); return; }
       try { setMe(await api<UserDto>('/me')); } catch { setMe(null); }

@@ -39,6 +39,7 @@ export function Help() {
         {prefs.shortcuts && <section className="space-y-2"><h3 className="text-base">Go to</h3><ul>{GO.map(([k, label]) => row(label, ['G', k]))}</ul></section>}
       </div>
       <Switch checked={prefs.shortcuts} onChange={(e) => void save({ shortcuts: e.target.checked })}>Use single key shortcuts</Switch>
+      <p className="flex flex-wrap gap-x-5 border-t pt-4 text-sm">{[['/help', 'Read the guides'], ['/faq', 'Questions and answers'], ['/contact', 'Write to us']].map(([href, label]) => <a key={href} href={href} target="_blank" rel="noreferrer" className="py-1 underline">{label}</a>)}</p>
     </DialogContent></Dialog>
   );
 }

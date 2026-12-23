@@ -7,12 +7,15 @@ import { Label } from '@/components/ui/label';
 import { ApiError, errorMessage } from '@/lib/api';
 import { useT } from '@/lib/lang';
 
-export function FormField({ label, error, hint, ...props }: ComponentProps<'input'> & { label: string; error?: string; hint?: string }) {
-  const id = useId(), t = useT();
+export function FormField({ label, error, hint, type, ...props }: ComponentProps<'input'> & { label: string; error?: string; hint?: string }) {
+  const id = useId(), t = useT(), [shown, setShown] = useState(false), secret = type === 'password';
   return (
     <div className="space-y-2">
       <Label htmlFor={id}>{t(label)}</Label>
-      <Input id={id} aria-invalid={!!error} aria-describedby={error || hint ? `${id}-note` : undefined} {...props} />
+      <div className="relative">
+        <Input id={id} type={secret && shown ? 'text' : type} aria-invalid={!!error} aria-describedby={error || hint ? `${id}-note` : undefined} {...props} className={secret ? 'pr-16' : undefined} />
+        {secret && <button type="button" onClick={() => setShown(!shown)} className="absolute inset-y-1 right-1 rounded-md px-3 text-sm text-muted-foreground transition-colors duration-200 hover:text-foreground">{shown ? 'Hide' : 'Show'}<span className="sr-only"> what you typed</span></button>}
+      </div>
       {(error || hint) && <p id={`${id}-note`} className={error ? 'text-sm text-destructive' : 'text-sm text-muted-foreground'}>{t((error ?? hint)!)}</p>}
     </div>
   );

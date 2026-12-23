@@ -1,5 +1,5 @@
 'use client';
-import { signupBody } from '@/shared';
+import { APP_NAME, TRIAL_DAYS, signupBody } from '@/shared';
 import Link from 'next/link';
 import { useState } from 'react';
 import { CheckInbox } from '@/components/check-inbox';
@@ -12,8 +12,8 @@ export default function SignupPage() {
   if (sentTo) return <CheckInbox email={sentTo} />;
   return (
     <form onSubmit={f.onSubmit} noValidate className="space-y-5">
-      <title>Create your account</title>
-      <div className="space-y-2"><h1 className="text-3xl">Create your account</h1><p className="text-muted-foreground">Then upload a PDF and sign it.</p></div>
+      <title>{`Create your account | ${APP_NAME}`}</title>
+      <div className="space-y-2"><h1 className="text-3xl">Create your account</h1><p className="text-muted-foreground">{TRIAL_DAYS} days with every Business feature. No card needed.</p></div>
       <FormProblem>{f.problem?.message}</FormProblem>
       <FormField label="Name" name="name" autoComplete="name" error={f.errors.name} />
       <FormField label="Email" name="email" type="email" autoComplete="email" error={f.errors.email} />

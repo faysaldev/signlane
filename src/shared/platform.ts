@@ -194,4 +194,7 @@ export const v1SigningUrlBody = z.strictObject({ origin: originValue });
 export const v1Url = z.object({ url: z.string(), expiresAt: z.iso.datetime() });
 /** What the website needs to know about itself. Nothing here is secret. */
 export interface SiteDto { appUrl: string; files: string }
+/** What visitors write on the contact page. */
+export const CONTACT_TOPICS = { QUESTION: 'A question before I start', HELP: 'Help with my account or a document', BILLING: 'Plans, payments and refunds', PRIVACY: 'Privacy and my data', SECURITY: 'A security problem', OTHER: 'Something else' } as const;
+export const writeToUsBody = z.strictObject({ name: line(80).refine((v) => v.length > 0, 'Enter your name'), email, topic: z.enum(Object.keys(CONTACT_TOPICS) as [keyof typeof CONTACT_TOPICS]), message: z.string().trim().min(10, 'Write at least 10 characters').max(4000, 'Use at most 4000 characters') });
 export const siteQuery = z.strictObject({ domain: z.string().trim().toLowerCase().max(253) });
