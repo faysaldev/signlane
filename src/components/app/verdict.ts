@@ -1,0 +1,1 @@
+export const VERDICT = { differs: ['Differs', 'bg-danger-soft text-destructive'], missing: ['Not in the document', 'bg-warn-soft text-warn'], ok: ['Follows the rule', 'bg-good-soft text-foreground'] } as const;

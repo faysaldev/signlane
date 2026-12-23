@@ -1,13 +1,15 @@
 'use client';
 import { codeBody, loginBody, ssoStartBody } from '@/shared';
+import { FingerprintIcon } from '@phosphor-icons/react';
+import { browserSupportsWebAuthn, startAuthentication } from '@simplewebauthn/browser';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useSWRConfig } from 'swr';
 import { CheckInbox } from '@/components/check-inbox';
 import { FormField, FormProblem, SubmitButton, useZodForm } from '@/components/form';
 import { Button } from '@/components/ui/button';
-import { api, ApiError, json } from '@/lib/api';
+import { api, ApiError, errorMessage, json } from '@/lib/api';
 
 export default function LoginPage() {
   const router = useRouter();
@@ -31,6 +33,17 @@ export default function LoginPage() {
     catch (e) { if (e instanceof ApiError && e.code === 'LOGIN_EXPIRED') setStep('login'); throw e; }
   });
   const sso = useZodForm(ssoStartBody, async (body) => { window.location.assign((await api<{ url: string }>('/auth/sso/start', json(body))).url); });
+  // Known only in the browser, so the button appears after the first paint without moving anything.
+  const [passkeys, setPasskeys] = useState(false), [keyBusy, setKeyBusy] = useState(false), [keyProblem, setKeyProblem] = useState('');
+  useEffect(() => setPasskeys(browserSupportsWebAuthn()), []);
+  const withKey = async () => {
+    setKeyBusy(true); setKeyProblem('');
+    try {
+      const { challengeId, options } = await api<{ challengeId: string; options: Parameters<typeof startAuthentication>[0]['optionsJSON'] }>('/auth/passkey/options', json());
+      await api('/auth/passkey', json({ challengeId, response: await startAuthentication({ optionsJSON: options }) })); await enter();
+    } catch (e) { setKeyProblem(e instanceof ApiError ? errorMessage(e) : 'Your device did not confirm it. Try again, or use your password.'); }
+    setKeyBusy(false);
+  };
   if (unverified) return <CheckInbox email={unverified} />;
   if (step === 'code') return (
     <form key="code" onSubmit={code.onSubmit} noValidate className="animate-enter space-y-5">
@@ -55,10 +68,11 @@ export default function LoginPage() {
     <form key="login" onSubmit={login.onSubmit} noValidate className="space-y-5">
       <title>Log in</title>
       <div className="space-y-2"><h1 className="text-3xl">Welcome back</h1><p className="text-muted-foreground">Log in to your documents.</p></div>
-      <FormProblem>{login.problem?.message}</FormProblem>
+      <FormProblem>{login.problem?.message ?? (keyProblem || undefined)}</FormProblem>
       <FormField label="Email" name="email" type="email" autoComplete="email" error={login.errors.email} />
       <FormField label="Password" name="password" type="password" autoComplete="current-password" error={login.errors.password} />
       <SubmitButton busy={login.busy}>Log in</SubmitButton>
+      <Button type="button" variant="outline" size="lg" className="w-full" disabled={!passkeys || keyBusy} onClick={() => void withKey()}><FingerprintIcon />{keyBusy ? 'One moment' : 'Use Face ID or fingerprint'}</Button>
       <Button type="button" variant="outline" size="lg" className="w-full" onClick={() => setStep('sso')}>Use single sign on</Button>
       <div className="flex justify-between text-sm"><Link className="underline" href="/forgot-password">Forgot password?</Link><Link className="font-medium underline" href="/signup">Create account</Link></div>
     </form>

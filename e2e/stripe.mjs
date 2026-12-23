@@ -1,6 +1,6 @@
 // A small stand-in for Stripe Connect, only for browser tests. It has its own payment page, like the real one.
 import { createServer } from 'node:http';
-const sessions = new Map(), intents = new Map(), subs = new Map(), ready = new Set(), once = new Map(); let n = 0;
+const sessions = new Map(), intents = new Map(), subs = new Map(), ready = new Set(), once = new Map(), checks = new Map(); let n = 0;
 const HOST = 'http://localhost:12114', uid = (p) => `${p}_${Date.now()}_${++n}`;
 createServer(async (req, res) => {
   let raw = ''; for await (const c of req) raw += c;
@@ -8,6 +8,13 @@ createServer(async (req, res) => {
   const send = (o, status = 200) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(o)); }, go = (to) => { res.writeHead(302, { location: to }); res.end(); }, none = () => send({ error: { message: 'none' } }, 404);
   const keep = (make) => { const k = `${account}:${key}`; if (!key) return make(); if (!once.has(k)) once.set(k, make()); return once.get(k); };
   if (url.pathname === '/up') return send({ ok: true });
+  // ID checks: the page asks the tester who the ID belongs to.
+  if (url.pathname.startsWith('/id-page/')) {
+    const s = checks.get(url.pathname.split('/')[2]), name = url.searchParams.get('name');
+    if (name !== null) { const [first_name, last_name] = name.split(' '); Object.assign(s, name ? { status: 'verified', verified_outputs: { first_name, last_name } } : { last_error: { code: 'document_expired' } }); return go(s.back); }
+    res.writeHead(200, { 'content-type': 'text/html' }); return res.end('<title>Test ID check</title><h1>Show your ID</h1><form><label>Name on the ID <input name="name"></label><button>Done</button></form>');
+  }
+  if (kind === 'identity') { const sid = url.pathname.split('/')[4]; if (sid) return checks.has(sid) ? send(checks.get(sid)) : none(); const s = { id: uid('vs'), status: 'requires_input', back: b.get('return_url') }; checks.set(s.id, s); return send({ ...s, url: `${HOST}/id-page/${s.id}` }); }
   if (url.pathname.startsWith('/connect/')) { ready.add(url.pathname.split('/')[2]); return go(url.searchParams.get('back')); }
   if (url.pathname.startsWith('/hosted/')) {
     const s = sessions.get(url.pathname.split('/')[2]);

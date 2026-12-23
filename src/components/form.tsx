@@ -39,5 +39,5 @@ export function useZodForm<S extends z.ZodType>(schema: S, submit: (data: z.outp
   }
   return { errors, problem, busy, onSubmit };
 }
-export function FormProblem({ children }: { children?: ReactNode }) { const t = useT(); return children ? <div role="alert" className="rounded-xl bg-[#FDF1F0] px-4 py-3 text-sm text-destructive">{typeof children === 'string' ? t(children) : children}</div> : null; }
+export function FormProblem({ children }: { children?: ReactNode }) { const t = useT(); return children ? <div role="alert" className="rounded-xl bg-danger-soft px-4 py-3 text-sm text-destructive">{typeof children === 'string' ? t(children) : children}</div> : null; }
 export function SubmitButton({ busy, children, variant }: { busy: boolean; children: ReactNode; variant?: 'default' | 'dark' }) { const t = useT(); return <Button type="submit" size="lg" variant={variant} className="w-full" disabled={busy}>{busy ? t('One moment') : typeof children === 'string' ? t(children) : children}</Button>; }

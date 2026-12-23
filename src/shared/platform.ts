@@ -1,6 +1,7 @@
-import { CURRENCIES, type Currency } from './money';
+import type { PartnersDto } from './everywhere';
+import { CURRENCIES, type Currency, type PriceItem } from './money';
 import { z } from 'zod';
-import { language } from './i18n';
+import { language, type Language } from './i18n';
 import { recipientRole } from './envelopes';
 import { documentName, email, fieldOptions, fieldType, line, optionalEmail, phone, tags } from './schemas';
 
@@ -83,6 +84,7 @@ export const fillText = (t: string, v: Record<string, string>) => t.replace(/\{\
 export const PROVIDERS = {
   google: { name: 'Google Drive', about: 'Bring in files and save signed PDFs' }, dropbox: { name: 'Dropbox', about: 'Bring in files and save signed PDFs' }, onedrive: { name: 'OneDrive', about: 'Bring in files and save signed PDFs' },
   slack: { name: 'Slack', about: 'Post in a channel when something happens' }, hubspot: { name: 'HubSpot', about: 'Add notes to contacts by email address' }, salesforce: { name: 'Salesforce', about: 'Add tasks to contacts by email address' },
+  quickbooks: { name: 'QuickBooks', about: 'Turn accepted proposals into invoices' }, xero: { name: 'Xero', about: 'Turn accepted proposals into draft invoices' },
 } as const;
 export type Provider = keyof typeof PROVIDERS;
 export const provider = z.enum(Object.keys(PROVIDERS) as [Provider, ...Provider[]]);
@@ -93,10 +95,17 @@ export const importFileBody = z.strictObject({ fileId: z.string().min(1).max(500
 export interface CloudFileDto { id: string; name: string; modifiedAt: string | null }
 
 // ---------- AI ----------
-export const AI_KINDS = { summary: 'Summary', fields: 'Fields', contract: 'Contract details', risks: 'Points to check', proposal: 'Proposal draft' } as const;
+export const AI_KINDS = { summary: 'Summary', fields: 'Fields', contract: 'Contract details', risks: 'Points to check', review: 'Your rules', ask: 'Ask', search: 'Ask all files', proposal: 'Proposal draft' } as const;
 export type AiKind = keyof typeof AI_KINDS;
-export const aiDocumentBody = z.strictObject({ documentId: z.uuid(), kind: z.enum(['summary', 'fields', 'contract', 'risks']) });
-export const aiProposalBody = z.strictObject({ about: z.string().trim().min(20, 'Write at least a sentence or two').max(4000), tone: z.enum(['friendly', 'formal', 'short']).default('friendly') });
+const aiQuestion = z.string().trim().min(3, 'Write a question').max(500, 'Use at most 500 characters');
+export const aiDocumentBody = z.strictObject({ documentId: z.uuid(), kind: z.enum(['summary', 'fields', 'contract', 'risks', 'review', 'ask']), question: aiQuestion.optional() }).refine((b) => (b.kind === 'ask') === !!b.question, { message: 'Write a question', path: ['question'] });
+export const aiSearchBody = z.strictObject({ question: aiQuestion });
+/** From a signer. Without a question they get a summary. */
+export const signerAiBody = z.strictObject({ documentId: z.uuid(), question: aiQuestion.nullable().default(null), language: language });
+export const MAX_SIGNER_AI = 15;
+export const reviewRuleBody = z.strictObject({ title: line(100).pipe(z.string().min(1, 'Enter a name')), rule: z.string().trim().min(5, 'Say what you accept').max(1000), wording: z.string().trim().max(3000).default('') });
+export type ReviewRuleDto = z.output<typeof reviewRuleBody> & { id: string };
+export const aiProposalBody = z.strictObject({ about: z.string().trim().min(20, 'Write at least a sentence or two').max(12_000), /** Adds lines from the catalogue. */ prices: z.boolean().default(false), tone: z.enum(['friendly', 'formal', 'short']).default('friendly') });
 export const aiQuery = z.strictObject({ documentId: z.uuid() });
 export const decideAiBody = z.strictObject({ accepted: z.boolean() });
 /** Shown with a tick when the words really are in the document. */
@@ -105,9 +114,15 @@ export interface AiSummary { summary: string; points: ({ text: string } & Quoted
 export interface AiFields { people: string[]; fields: { type: 'SIGNATURE' | 'INITIALS' | 'DATE' | 'TEXT' | 'CHECKBOX'; person: number; label: string; required: boolean; page: number; xPct: number; yPct: number; wPct: number; hPct: number }[] }
 export interface AiContract { title: string; parties: ({ name: string; role: string } & Quoted)[]; startsOn: ({ date: string } & Quoted) | null; endsOn: ({ date: string } & Quoted) | null; renews: ({ value: boolean } & Quoted) | null; noticeDays: ({ value: number } & Quoted) | null; value: ({ amount: number; currency: string } & Quoted) | null; law: ({ text: string } & Quoted) | null }
 export interface AiRisks { risks: ({ level: 'high' | 'medium' | 'low'; title: string; why: string; ask: string } & Quoted)[] }
-export interface AiProposal { title: string; sections: { heading: string; paragraphs: string[]; bullets: string[] }[] }
-export interface AiResults { summary: AiSummary; fields: AiFields; contract: AiContract; risks: AiRisks; proposal: AiProposal }
-export interface SuggestionDto<K extends AiKind = AiKind> { id: string; kind: K; status: 'WORKING' | 'READY' | 'FAILED' | 'ACCEPTED' | 'DISMISSED'; result: AiResults[K] | null; error: string | null; createdAt: string; by: string }
+/** Lines carry the prices of the catalogue, never a price from the AI. `asked` is the discount in the notes when it was over the team's limit. */
+export interface AiProposal { title: string; sections: { heading: string; paragraphs: string[]; bullets: string[] }[]; currency?: Currency; lines?: { item: PriceItem; asked: number | null }[]; maxDiscount?: number | null }
+export interface AiReview { items: ({ title: string; status: 'ok' | 'differs' | 'missing'; why: string; wording: string } & Quoted)[] }
+/** An answer without a passage we found in the document counts as no answer. */
+export interface AiAnswer { answered: boolean; answer: string; passages: Quoted[] }
+export interface AiSearch { answered: boolean; answer: string; passages: (Quoted & { documentId: string; envelopeId: string | null; name: string })[]; /** How many files were looked at closely. */ files: number }
+export interface AiResults { summary: AiSummary; fields: AiFields; contract: AiContract; risks: AiRisks; review: AiReview; ask: AiAnswer; search: AiSearch; proposal: AiProposal }
+export interface SuggestionDto<K extends AiKind = AiKind> { id: string; kind: K; status: 'WORKING' | 'READY' | 'FAILED' | 'ACCEPTED' | 'DISMISSED'; result: AiResults[K] | null; question: string | null; error: string | null; createdAt: string; by: string }
+export interface SignerAiDto { /** Questions this person can still ask. */ left: number; items: (SuggestionDto & { documentId: string })[] }
 export interface AiStateDto { /** Keys are set up. */ available: boolean; /** The team switched it on. */ enabled: boolean; used: number; max: number; suggestions: SuggestionDto[] }
 
 // ---------- Administration ----------
@@ -134,10 +149,10 @@ export const ssoFinishBody = z.strictObject({ code: z.string().regex(/^[A-Za-z0-
 
 export const originValue = z.string().trim().max(300).regex(/^https?:\/\/[^/\s?#@]+$/, 'Enter an address like https://app.example.com').transform((o) => new URL(o).origin);
 export const settingsBody = z.strictObject({
-  aiEnabled: z.boolean().optional(), requireTwoFactor: z.boolean().optional(), embedOrigins: z.array(originValue).max(20).optional(),
+  aiEnabled: z.boolean().optional(), aiSigners: z.boolean().optional(), requireTwoFactor: z.boolean().optional(), embedOrigins: z.array(originValue).max(20).optional(),
   retentionDays: z.number().int().min(30, 'Keep things for at least 30 days').max(3650).nullable().optional(), legalHold: z.boolean().optional(),
 });
-export interface SettingsDto { aiEnabled: boolean; aiAvailable: boolean; requireTwoFactor: boolean; embedOrigins: string[]; retentionDays: number | null; legalHold: boolean; deleteAt: string | null; smsAvailable: boolean }
+export interface SettingsDto { aiEnabled: boolean; aiSigners: boolean; aiAvailable: boolean; requireTwoFactor: boolean; embedOrigins: string[]; retentionDays: number | null; legalHold: boolean; deleteAt: string | null; smsAvailable: boolean; partners: PartnersDto }
 export const newWorkspaceBody = z.strictObject({ name: line(80).pipe(z.string().min(1, 'Enter a name')) });
 export const closeBody = z.strictObject({ password: z.string().min(1, 'Enter your password').max(200), confirm: z.string().max(200) });
 export const holdBody = z.strictObject({ hold: z.boolean() });
@@ -170,7 +185,7 @@ export const v1CreateEnvelope = z.strictObject({
   title: documentName.pipe(line(200)).optional(), message: z.string().trim().max(1000).default(''), documentIds: z.array(z.uuid()).max(10).default([]), templateId: z.uuid().optional(),
   people: z.array(z.strictObject({
     /** With a template: which role this person takes. */
-    roleName: line(60).default(''), name: line(80).pipe(z.string().min(1, 'Enter a name')), email, role: recipientRole.default('SIGNER'), step: z.number().int().min(1).max(30).default(1), emailCode: z.boolean().default(false), language: language.default('en'), phone: phone.default(''), delivery: delivery.default('EMAIL'), smsCode: z.boolean().default(false),
+    roleName: line(60).default(''), name: line(80).pipe(z.string().min(1, 'Enter a name')), email, role: recipientRole.default('SIGNER'), step: z.number().int().min(1).max(30).default(1), emailCode: z.boolean().default(false), language: language.default('en'), phone: phone.default(''), delivery: delivery.default('EMAIL'), smsCode: z.boolean().default(false), idCheck: z.boolean().default(false),
     fields: z.array(z.strictObject({ document: z.number().int().min(0).max(9).default(0), type: fieldType, page: z.number().int().min(1).max(500), xPct: pct, yPct: pct, wPct: pct.min(0.2), hPct: pct.min(0.2), label: line(60).default(''), required: z.boolean().default(true), options: fieldOptions.default({}) })).max(200).default([]),
   })).max(30).default([]),
   tags: tags.default([]), expiryDays: z.number().int().min(1).max(365).default(30), reminderDays: z.number().int().min(1).max(30).nullable().default(null), send: z.boolean().default(false),

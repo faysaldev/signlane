@@ -15,7 +15,7 @@ const LIVE = ['SCHEDULED', 'SENT', 'FINISHING'];
 export function EnvelopeScreen({ id }: { id: string }) {
   // Drafts are never refetched while editing. Sent envelopes refresh by themselves.
   const [visit] = useState(() => crypto.randomUUID());
-  const { data: env, error, mutate } = useSWR([id, visit, 'envelope'], ([x]) => api<EnvelopeDetailDto>(`/envelopes/${x}`), { revalidateOnFocus: false, revalidateOnReconnect: false, refreshInterval: (e) => (e && LIVE.includes(e.status) ? 3000 : 0) });
+  const { data: env, error, mutate } = useSWR([id, visit, 'envelope'], ([x]) => api<EnvelopeDetailDto>(`/envelopes/${x}`), { revalidateOnFocus: false, revalidateOnReconnect: false, refreshInterval: (e) => (e && LIVE.includes(e.status) ? (e.undo ? 1000 : 3000) : 0) });
   const onChange = useCallback((e: EnvelopeDetailDto) => { void mutate(e, { revalidate: false }); }, [mutate]);
   const status = env?.status;
   useEffect(() => { if (status) void refreshEnvelopes(); }, [status]);

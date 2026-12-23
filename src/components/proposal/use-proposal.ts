@@ -9,11 +9,12 @@ export const newItem = (more: Partial<PriceItem> = {}): PriceItem => ({ id: id()
 export const itemFrom = (p: ProductDto, all: ProductDto[]): PriceItem => { const parts = p.parts.map((x) => `${qty(x.quantity)} × ${all.find((y) => y.id === x.productId)?.name ?? 'item'}`).join(', '); return newItem({ productId: p.id, name: p.name, description: [p.description, parts && `Includes ${parts}`].filter(Boolean).join('\n').slice(0, 1000), unit: p.unit, price: p.price, listPrice: p.price, tiers: p.tiers, tax: p.tax, every: p.every }); };
 export const newBlock: Record<Exclude<Block['type'], 'image'>, () => Block> = {
   text: () => ({ id: id(), type: 'text', doc: plainDoc('') }), pricing: (): PricingBlock => ({ id: id(), type: 'pricing', title: 'Prices', items: [newItem()], discount: 0 }),
-  table: () => ({ id: id(), type: 'table', header: true, rows: [['', '', ''], ['', '', ''], ['', '', '']] }), video: () => ({ id: id(), type: 'video', url: '', title: '' }), pagebreak: () => ({ id: id(), type: 'pagebreak' }),
+  table: () => ({ id: id(), type: 'table', header: true, rows: [['', '', ''], ['', '', ''], ['', '', '']] }), video: () => ({ id: id(), type: 'video', url: '', title: '' }), pagebreak: () => ({ id: id(), type: 'pagebreak' }), embed: () => ({ id: id(), type: 'embed', url: '', title: '' }),
+  calculator: () => ({ id: id(), type: 'calculator', title: 'What this could save you', inputs: [{ id: id(), label: 'Hours spent on this each week', value: 500, max: 4000, unit: 'hours' }, { id: id(), label: 'Cost of one hour', value: 4000, max: 20_000, unit: '' }], results: [{ label: 'Cost in a year', formula: 'A * B * 52', show: 'money' }] }),
   columns: () => ({ id: id(), type: 'columns', columns: [[{ id: id(), type: 'text', doc: headingDoc(3, 'First', '') }], [{ id: id(), type: 'text', doc: headingDoc(3, 'Second', '') }]] }),
 };
 /** A copy needs its own ids, or two blocks would share comments and choices. */
-export const freshBlock = (b: Block): Block => { const x = { ...structuredClone(b), id: id() } as Block; if (x.type === 'columns') x.columns = x.columns.map((c) => c.map((y) => ({ ...y, id: id() }))); if (x.type === 'pricing') x.items = x.items.map((i) => ({ ...i, id: id() })); return x; };
+export const freshBlock = (b: Block): Block => { const x = { ...structuredClone(b), id: id() } as Block; if (x.type === 'columns') x.columns = x.columns.map((c) => c.map((y) => ({ ...y, id: id() }))); if (x.type === 'calculator') x.inputs = x.inputs.map((i) => ({ ...i, id: id() })); if (x.type === 'pricing') x.items = x.items.map((i) => ({ ...i, id: id() })); return x; };
 
 /** The content of a draft. Saved shortly after each change, once everything entered so far is valid. */
 export function useProposalDraft(start: ProposalDetailDto, onSaved: (p: ProposalDetailDto) => void) {

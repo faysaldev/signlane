@@ -115,7 +115,7 @@ test('a typed signature can be saved in every style', async ({ page }) => {
   await account(page);
   await page.goto('/signatures');
   for (let i = 1; i <= 4; i++) {
-    await page.getByRole('button', { name: /signature/i }).first().click();
+    await page.getByRole('main').getByRole('button', { name: /signature/i }).first().click();
     await page.getByRole('tab', { name: 'Type' }).click();
     await page.getByRole('radio', { name: `Style ${i}` }).click();
     await page.getByRole('button', { name: 'Save signature' }).click();

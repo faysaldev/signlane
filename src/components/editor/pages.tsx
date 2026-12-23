@@ -38,15 +38,15 @@ export function PagesView({ url, pages, zoom, overlay, onPage, scroller, rail = 
         <div ref={railRef} className="hidden w-32 shrink-0 space-y-3 overflow-y-auto border-r p-4 xl:block" aria-label={t('Page thumbnails')} role="navigation">
           {sizes.map((s, i) => (
             <button key={i} data-thumb={i + 1} aria-label={t('Go to page {page}', { page: i + 1 })} aria-current={current === i + 1 ? 'page' : undefined} onClick={() => goToPage(scroller, i + 1)} className="block w-full text-center text-xs text-muted-foreground">
-              <Near root={railRef} className={cn('mx-auto mb-1 overflow-hidden rounded-md border bg-white', current === i + 1 && 'ring-2 ring-ring')} style={{ width: 92, height: (92 * s.height) / s.width }}><Page pageNumber={i + 1} width={92} renderTextLayer={false} renderAnnotationLayer={false} loading="" /></Near>{i + 1}
+              <Near root={railRef} className={cn('mx-auto mb-1 overflow-hidden rounded-md border paper bg-white', current === i + 1 && 'ring-2 ring-ring')} style={{ width: 92, height: (92 * s.height) / s.width }}><Page pageNumber={i + 1} width={92} renderTextLayer={false} renderAnnotationLayer={false} loading="" /></Near>{i + 1}
             </button>
           ))}
         </div>
       )}
-      <div ref={scroller} onScroll={onScroll} data-scroller className="relative min-w-0 flex-1 overflow-auto bg-segment">
+      <div ref={scroller} onScroll={onScroll} data-scroller tabIndex={0} role="group" aria-label={t('Documents')} className="outline-none focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-ring/50 relative min-w-0 flex-1 overflow-auto bg-segment">
         <div className="mx-auto flex w-max min-w-full flex-col items-center gap-5 p-4 pb-40">
           {scale > 0 && sizes.map((s, i) => (
-            <div key={i} data-page={i + 1} className="relative bg-white shadow-soft" style={{ width: s.width * scale, height: s.height * scale, containerType: 'size' }}>
+            <div key={i} data-page={i + 1} className="relative paper bg-white shadow-soft" style={{ width: s.width * scale, height: s.height * scale, containerType: 'size' }}>
               <Near root={scroller} className="absolute inset-0 overflow-hidden"><Page pageNumber={i + 1} width={s.width * scale} renderTextLayer={text} renderAnnotationLayer={!overlay} loading="" /></Near>
               {overlay?.(i + 1, s)}
             </div>
@@ -64,7 +64,7 @@ export function ZoomBar({ zoom, setZoom, page, count, go }: { zoom: number; setZ
   const b = 'size-9 rounded-lg hover:bg-segment disabled:opacity-40';
   const t = useT(), step = (d: number) => setZoom(Math.min(3, Math.max(0.5, Math.round((zoom + d) * 4) / 4)));
   return (
-    <div className="flex items-center rounded-xl border bg-white p-1 text-sm shadow-soft">
+    <div className="flex items-center rounded-xl border bg-raised p-1 text-sm shadow-soft">
       <button className={b} aria-label={t('Previous page')} disabled={page <= 1} onClick={() => go(page - 1)}>↑</button><span className="whitespace-nowrap px-1 tabular-nums" aria-live="polite">{page} / {count}</span><button className={b} aria-label={t('Next page')} disabled={page >= count} onClick={() => go(page + 1)}>↓</button>
       <span className="mx-1 h-5 border-l" />
       <button className={b} aria-label={t('Zoom out')} disabled={zoom <= 0.5} onClick={() => step(-0.25)}>−</button><button className="rounded px-1 tabular-nums" onClick={() => setZoom(1)}><span className="sr-only">{t('Reset zoom')}, </span>{Math.round(zoom * 100)}%</button><button className={b} aria-label={t('Zoom in')} disabled={zoom >= 3} onClick={() => step(0.25)}>+</button>

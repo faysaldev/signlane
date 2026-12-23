@@ -1,5 +1,6 @@
 import { type Currency, money, percent, type PriceItem, qty, type Selection, type Totals, totals } from './money';
-import { type Block, describeVideo, fillVariables, type PricingBlock, type ProposalContent, tablesOf, type TextNode, type Theme } from './proposals';
+import { type CalcPrices, calculate } from './calc';
+import { type Block, describeEmbed, describeVideo, fillVariables, type PricingBlock, type ProposalContent, tablesOf, type TextNode, type Theme } from './proposals';
 
 /** Turns proposal content into HTML. The client's page and the PDF both use this, so they always say the same. */
 export const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -46,7 +47,9 @@ function pricingHtml(b: PricingBlock, picked: Selection | undefined, c: Currency
   const rows = b.items.filter((i) => !picked || by.get(i.id)!.on).map((i) => { const l = by.get(i.id)!, p = priceLine(i, l, c, v), offer = picked ? '' : offerNote(i, l.on); return `<tr><td><strong>${escapeHtml(p.name)}</strong>${p.description ? `<div class="pp-quiet">${escapeHtml(p.description)}</div>` : ''}${offer ? `<div class="pp-quiet">${escapeHtml(offer)}</div>` : ''}</td><td class="pp-num">${escapeHtml(p.quantity)}</td><td class="pp-num">${p.price}${p.notes ? `<div class="pp-quiet">${escapeHtml(p.notes)}</div>` : ''}</td><td class="pp-num">${l.on ? p.net : `<span class="pp-quiet">${p.net}, not in the total</span>`}</td></tr>`; });
   return `${b.title ? `<h3>${escapeHtml(fillVariables(b.title, v))}</h3>` : ''}<table class="pp-price"><thead><tr><th>Item</th><th class="pp-num">Quantity</th><th class="pp-num">Price</th><th class="pp-num">Amount</th></tr></thead><tbody>${rows.join('')}</tbody></table><table class="pp-sums"><tbody>${sumRows(t, c).map((s) => `<tr${s.strong ? ' class="pp-total"' : ''}><td>${s.label}</td><td class="pp-num">${s.value}</td></tr>`).join('')}</tbody></table>`;
 }
-export interface RenderOptions { variables: Values; assets: Record<string, string>; currency: Currency; selection?: Selection }
+export interface RenderOptions { variables: Values; assets: Record<string, string>; currency: Currency; selection?: Selection; /** For calculators that use the price. */ prices?: CalcPrices }
+const NO_PRICES: CalcPrices = { PRICE: 0, MONTHLY: 0, YEARLY: 0 };
+export const CALC_NOTE = 'An example with estimated numbers. It is not part of the agreement.';
 export function blockHtml(b: Block, o: RenderOptions): string {
   switch (b.type) {
     case 'text': return textHtml(b.doc as { content: TextNode[] }, o.variables);
@@ -54,6 +57,9 @@ export function blockHtml(b: Block, o: RenderOptions): string {
     case 'video': return b.url ? `<p class="pp-video"><a href="${escapeHtml(b.url)}" target="_blank" rel="noopener noreferrer nofollow">${escapeHtml(describeVideo(b, o.variables))}</a></p>` : '';
     case 'table': { const cell = (t: string, tag: string) => `<${tag}>${escapeHtml(fillVariables(t, o.variables)).replace(/\n/g, '<br>')}</${tag}>`; const [first, ...rest] = b.rows; return `<table class="pp-table">${b.header ? `<thead><tr>${first!.map((t) => cell(t, 'th')).join('')}</tr></thead>` : ''}<tbody>${(b.header ? rest : b.rows).map((r) => `<tr>${r.map((t) => cell(t, 'td')).join('')}</tr>`).join('')}</tbody></table>`; }
     case 'columns': return `<div class="pp-columns">${b.columns.map((c) => `<div>${c.map((x) => blockHtml(x, o)).join('')}</div>`).join('')}</div>`;
+    case 'embed': return b.url ? `<p class="pp-video"><a href="${escapeHtml(b.url)}" target="_blank" rel="noopener noreferrer nofollow">${escapeHtml(describeEmbed(b, o.variables))}</a></p>` : '';
+    // Printed with the numbers the sender filled in, which is also how the page starts.
+    case 'calculator': { const t = (x: string) => escapeHtml(fillVariables(x, o.variables)); return `${b.title ? `<h3>${t(b.title)}</h3>` : ''}<table class="pp-table"><tbody>${b.inputs.map((i) => `<tr><td>${t(i.label)}</td><td class="pp-num">${new Intl.NumberFormat('en-US').format(i.value / 100)}${i.unit ? ` ${t(i.unit)}` : ''}</td></tr>`).join('')}${calculate(b, o.prices ?? NO_PRICES, o.currency).map((r) => `<tr class="pp-total"><td>${t(r.label)}</td><td class="pp-num">${r.value}</td></tr>`).join('')}</tbody></table><p class="pp-quiet">${CALC_NOTE}</p>`; }
     case 'pagebreak': return '<div class="pp-break"></div>';
     case 'pricing': return pricingHtml(b, o.selection, o.currency, o.variables);
   }

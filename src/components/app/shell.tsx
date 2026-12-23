@@ -1,11 +1,11 @@
 'use client';
-import { BuildingsIcon, CodeIcon, LightningIcon, PlugsConnectedIcon, PlusIcon, AddressBookIcon, ChartLineUpIcon, ChatsTeardropIcon, HandshakeIcon, PresentationIcon, SealCheckIcon, TagIcon, CaretDoubleLeftIcon, ChartBarIcon, CheckIcon, CreditCardIcon, DotsThreeVerticalIcon, FileTextIcon, GearSixIcon, type Icon, LinkSimpleIcon, ListIcon, MagnifyingGlassIcon, PaintBrushIcon, PaperPlaneTiltIcon, PencilSimpleLineIcon, SignOutIcon, SignatureIcon, SquaresFourIcon, StackIcon, UploadSimpleIcon, UsersIcon, UsersThreeIcon, XIcon } from '@phosphor-icons/react';
+import { BuildingsIcon, CodeIcon, LightningIcon, PlugsConnectedIcon, PlusIcon, AddressBookIcon, ArrowsLeftRightIcon, ChartLineUpIcon, ChatsTeardropIcon, HandshakeIcon, PresentationIcon, SealCheckIcon, TagIcon, CaretDoubleLeftIcon, ChartBarIcon, CheckIcon, CreditCardIcon, DotsThreeVerticalIcon, FileTextIcon, GearSixIcon, type Icon, LinkSimpleIcon, ListIcon, MagnifyingGlassIcon, PaintBrushIcon, PaperPlaneTiltIcon, PencilSimpleLineIcon, PushPinIcon, SignOutIcon, SignatureIcon, SquaresFourIcon, StackIcon, UploadSimpleIcon, UsersIcon, UsersThreeIcon, XIcon } from '@phosphor-icons/react';
 import { APP_NAME, type Feature, newWorkspaceBody, type Permission, PLAN_TITLES, ROLES, type UserDto } from '@/shared';
 import { cn } from 'cn';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { mutate } from 'swr';
 import { Logo, LogoMark } from '@/components/logo';
@@ -16,8 +16,11 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { api, ApiError, errorMessage, json } from '@/lib/api';
 import { plural, shortDate } from '@/lib/format';
 import { useInbox, useMe, useReviews } from '@/lib/hooks';
+import { stopAlerts } from '@/lib/push';
 import { LiveAlerts } from './alerts';
 import { Bell } from './bell';
+import { Help, HelpButton } from './help';
+import { usePrefs, useTheme } from '@/lib/prefs';
 import { SearchDialog } from './search';
 import { useSettings } from './settings';
 const TwoFactor = dynamic(() => import('./two-factor').then((m) => m.TwoFactor));
@@ -38,6 +41,7 @@ const SELL: Item[] = [
   { href: '/proposals', label: 'Proposals', icon: PresentationIcon },
   { href: '/reviews', label: 'Reviews', icon: SealCheckIcon, needs: 'send', feature: 'proposals' },
   { href: '/rooms', label: 'Deal rooms', icon: ChatsTeardropIcon, feature: 'proposals' },
+  { href: '/negotiations', label: 'Negotiations', icon: ArrowsLeftRightIcon, feature: 'proposals' },
   { href: '/contracts', label: 'Contracts', icon: HandshakeIcon, feature: 'proposals' },
   { href: '/catalogue', label: 'Catalogue', icon: TagIcon, needs: 'send', feature: 'proposals' },
   { href: '/sales', label: 'Sales', icon: ChartLineUpIcon, needs: 'send', feature: 'proposals' },
@@ -59,6 +63,8 @@ export function Avatar({ name, className }: { name: string; className?: string }
 }
 
 export function AppShell({ children }: { children: ReactNode }) {
+  useTheme();
+  const { prefs, save } = usePrefs();
   const router = useRouter(), path = usePathname();
   const { data: me, error } = useMe();
   const toSign = useInbox().data?.items.length ?? 0, sells = !!me?.workspace.plan.limits.proposals, toReview = useReviews(sells && me.workspace.can.includes('send')).data?.items.length ?? 0;
@@ -77,45 +83,50 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, []);
   if (loggedOut) return null;
 
-  const small = collapsed && !menu;
+  // One open document, room or agreement brings its own bar, with its own help button.
+  const small = collapsed && !menu, framed = !/^\/(proposals|documents|envelopes|negotiations|rooms)\/./.test(path);
   const allowed = (i: Item) => (!i.needs || !!me?.workspace.can.includes(i.needs)) && (!i.feature || !!me?.workspace.plan.limits[i.feature]);
   const link = ({ href, label, icon: I }: Item) => {
-    const count = href === '/inbox' ? toSign : href === '/reviews' ? toReview : 0, active = path === href || path.startsWith(`${href}/`);
+    const pinned = prefs.pins.includes(href), count = href === '/inbox' ? toSign : href === '/reviews' ? toReview : 0, active = path === href || path.startsWith(`${href}/`);
     return (
-      <Link key={href} href={href} aria-current={active ? 'page' : undefined} title={small ? label : undefined}
-        className={cn('flex h-10 items-center gap-3 shrink-0 rounded-xl px-3 text-sm transition-[background-color,box-shadow] duration-200', small && 'justify-center px-0', active ? 'bg-white text-foreground shadow-soft' : 'text-menu hover:bg-well')}>
+      <div key={href} className="group/item relative shrink-0"><Link href={href} aria-current={active ? 'page' : undefined} title={small ? label : undefined}
+        className={cn('flex h-10 items-center gap-3 shrink-0 rounded-xl px-3 text-sm transition-[background-color,box-shadow] duration-200', small ? 'justify-center px-0' : 'pr-9', 'scroll-mb-16', active ? 'bg-raised text-foreground shadow-soft' : 'text-menu hover:bg-well')}>
         <I size={18} /><span className={small ? 'sr-only' : 'flex-1'}>{label}</span>{count > 0 && !small && <span className="rounded-full bg-primary px-2 text-xs font-medium leading-5 text-primary-foreground">{count}<span className="sr-only"> waiting</span></span>}
-      </Link>
+      </Link>{!small && <button type="button" aria-label={pinned ? `Unpin ${label}` : `Pin ${label} to the top`} onClick={() => void save({ pins: pinned ? prefs.pins.filter((p) => p !== href) : [...prefs.pins, href].slice(-12) })} className={cn('absolute right-1.5 top-1.5 rounded-lg p-1.5 text-menu transition-opacity duration-200 hover:bg-segment focus-visible:opacity-100 group-hover/item:opacity-100 max-lg:opacity-100', pinned ? 'opacity-70' : 'opacity-0')}><PushPinIcon size={15} weight={pinned ? 'fill' : 'regular'} /></button>}</div>
     );
   };
+  const every = [...NAV, ...SELL, ...MANAGE, ...SUPPORT].filter(allowed), pinned = prefs.pins.flatMap((p) => every.filter((i) => i.href === p)), rest = (i: Item) => allowed(i) && !prefs.pins.includes(i.href);
   return (
     <div className="flex h-dvh flex-col bg-frame lg:flex-row">
       <header className="flex items-center justify-between px-4 py-3 lg:hidden">
         <Link href="/dashboard" className="rounded-lg"><Logo /></Link>
-        <button aria-label={menu ? 'Close menu' : 'Open menu'} aria-expanded={menu} onClick={() => setMenu(!menu)} className="rounded-lg p-2 hover:bg-well">{menu ? <XIcon size={22} /> : <ListIcon size={22} />}</button>
+        <div className="flex items-center gap-1">{framed && <HelpButton className="rounded-lg p-2 hover:bg-well sm:hidden" />}
+        <button aria-label={menu ? 'Close menu' : 'Open menu'} aria-expanded={menu} onClick={() => setMenu(!menu)} className="rounded-lg p-2 hover:bg-well">{menu ? <XIcon size={22} /> : <ListIcon size={22} />}</button></div>
       </header>
       <aside className={cn('shrink-0 flex-col p-4 lg:flex', small ? 'lg:w-20' : 'lg:w-62', menu ? 'fixed inset-x-0 bottom-0 top-14 z-40 flex animate-enter bg-frame' : 'hidden')}>
-        <div className={cn('hidden items-center border-b border-dashed border-[#d9d9d2] pb-4 lg:flex', small ? 'flex-col gap-3' : 'justify-between')}>
+        <div className={cn('hidden items-center border-b border-dashed border-input pb-4 lg:flex', small ? 'flex-col gap-3' : 'justify-between')}>
           <Link href="/dashboard" aria-label={APP_NAME} className="rounded-lg">{small ? <LogoMark /> : <Logo />}</Link>
-          <button aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} onClick={() => { localStorage.setItem('sidebar', collapsed ? 'big' : 'small'); setCollapsed(!collapsed); }} className="rounded-full bg-white p-2 text-menu shadow-soft hover:shadow-lift">
+          <button aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} onClick={() => { localStorage.setItem('sidebar', collapsed ? 'big' : 'small'); setCollapsed(!collapsed); }} className="rounded-full bg-raised p-2 text-menu shadow-soft hover:shadow-lift">
             <CaretDoubleLeftIcon size={12} className={cn('transition-transform duration-300 ease-enter', collapsed && 'rotate-180')} />
           </button>
         </div>
-        <button onClick={() => setSearch(true)} aria-label={small ? 'Search' : undefined} aria-keyshortcuts="Control+K" className={cn('mt-4 flex h-10 shrink-0 items-center gap-2 rounded-xl border border-[#e0e0da] bg-well px-3 text-sm text-menu transition-colors duration-200 hover:bg-[#e4e4de]', small && 'justify-center px-0')}>
-          <MagnifyingGlassIcon size={16} />{!small && <><span className="flex-1 text-left">Search</span><kbd className="rounded-md bg-white px-1.5 py-0.5 font-sans text-xs">Ctrl K</kbd></>}
+        <button onClick={() => setSearch(true)} aria-label={small ? 'Search' : undefined} aria-keyshortcuts="Control+K" className={cn('mt-4 flex h-10 shrink-0 items-center gap-2 rounded-xl border border-border bg-well px-3 text-sm text-menu transition-colors duration-200 hover:bg-segment', small && 'justify-center px-0')}>
+          <MagnifyingGlassIcon size={16} />{!small && <><span className="flex-1 text-left">Search</span><kbd className="rounded-md bg-panel px-1.5 py-0.5 font-sans text-xs">Ctrl K</kbd></>}
         </button>
-        <nav aria-label="Main" className="-mx-1 mt-4 flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-1 pb-3">
-          {!small && <p className="px-1 pb-1 text-xs uppercase tracking-wider text-muted-foreground">Workspace</p>}
-          {NAV.filter(allowed).map(link)}
+        {/* What shows depends on the role and the plan, so the list appears once those are known instead of growing. */}
+        {!me ? <div aria-hidden className="mt-4 min-h-0 flex-1 space-y-2 overflow-hidden pt-5">{Array.from({ length: 9 }, (_, i) => <div key={i} className="h-8 rounded-xl bg-well" />)}</div> : <Menu path={path}>
+          {pinned.length > 0 && <>{!small && <p className="px-1 pb-1 text-xs uppercase tracking-wider text-muted-foreground">Pinned</p>}{pinned.map(link)}</>}
+          {!small && <p className={cn('px-1 pb-1 text-xs uppercase tracking-wider text-muted-foreground', pinned.length > 0 && 'pt-4')}>Workspace</p>}
+          {NAV.filter(rest).map(link)}
           {!small && <p className="px-1 pb-1 pt-4 text-xs uppercase tracking-wider text-muted-foreground">Sales</p>}
-          {SELL.filter(allowed).map(link)}
+          {SELL.filter(rest).map(link)}
           {!small && <p className="px-1 pb-1 pt-4 text-xs uppercase tracking-wider text-muted-foreground">Manage</p>}
-          {MANAGE.filter(allowed).map(link)}
+          {MANAGE.filter(rest).map(link)}
           {!small && <p className="px-1 pb-1 pt-4 text-xs uppercase tracking-wider text-muted-foreground">Support</p>}
-          {SUPPORT.map(link)}
-        </nav>
+          {SUPPORT.filter(rest).map(link)}
+        </Menu>}
         {!small && <UpgradeCard />}
-        <div className="mt-auto border-t border-dashed border-[#d9d9d2] pt-3">
+        <div className="mt-auto border-t border-dashed border-input pt-3">
           <DropdownMenu>
             <DropdownMenuTrigger className={cn('flex w-full items-center gap-3 rounded-xl p-1.5 text-left hover:bg-well', small && 'justify-center')}>
               <Avatar name={me?.name ?? ''} /><span className="sr-only">Account menu</span>
@@ -126,6 +137,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               {me && !me.sso && <DropdownMenuItem onSelect={() => setOpening(true)}><PlusIcon />New workspace</DropdownMenuItem>}
               <DropdownMenuItem asChild><Link href="/settings"><GearSixIcon />Settings</Link></DropdownMenuItem>
               <DropdownMenuItem onSelect={async () => {
+                await stopAlerts().catch(() => {}); // the next person on this device gets their own
                 await api('/auth/logout', { method: 'POST', body: {} }).catch(() => {});
                 await mutate(() => true, undefined, { revalidate: false });
                 window.location.assign('/login'); // full load, so no private data stays in memory
@@ -134,11 +146,19 @@ export function AppShell({ children }: { children: ReactNode }) {
           </DropdownMenu>
         </div>
       </aside>
-      <main id="main" className="min-h-0 min-w-0 flex-1 overflow-hidden rounded-t-panel bg-white shadow-soft lg:my-2 lg:mr-2 lg:rounded-panel">{me?.needs ? <Gate me={me} /> : <div className="flex h-full flex-col"><Closing me={me} /><div className="min-h-0 flex-1">{children}</div></div>}</main>
-      <LiveAlerts /><SearchDialog open={search} onOpenChange={setSearch} />
+      <main id="main" className="min-h-0 min-w-0 flex-1 overflow-hidden rounded-t-panel bg-panel shadow-soft lg:my-2 lg:mr-2 lg:rounded-panel">{me?.needs ? <Gate me={me} /> : <div className="flex h-full flex-col"><Closing me={me} /><div className="min-h-0 flex-1">{children}</div></div>}</main>
+      <LiveAlerts /><Help /><SearchDialog open={search} onOpenChange={setSearch} />
       <Dialog open={opening} onOpenChange={setOpening}><DialogContent><DialogTitle>New workspace</DialogTitle><DialogDescription>It has its own documents, team and plan. Switch between workspaces from this menu.</DialogDescription>{opening && <NewWorkspace />}</DialogContent></Dialog>
     </div>
   );
+}
+/** The main menu. Its lower edge fades while there is more to scroll to, and the current page is always in view. */
+function Menu({ path, children }: { path: string; children: ReactNode }) {
+  const ref = useRef<HTMLElement>(null), [more, setMore] = useState(false);
+  const look = () => { const n = ref.current; if (n) setMore(n.scrollHeight - n.scrollTop - n.clientHeight > 8); };
+  useEffect(() => { const n = ref.current!, o = new ResizeObserver(look); o.observe(n); return () => o.disconnect(); }, []);
+  useEffect(() => { ref.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest' }); look(); }, [path]);
+  return <nav ref={ref} onScroll={look} aria-label="Main" className={cn('-mx-1 mt-4 flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-1 pb-3', more && 'mask-b-from-[calc(100%-3.5rem)]')}>{children}</nav>;
 }
 function NewWorkspace() {
   const f = useZodForm(newWorkspaceBody, async (body) => { await api('/workspaces', json(body)); window.location.assign('/dashboard'); });
@@ -157,7 +177,7 @@ function Closing({ me }: { me: UserDto | undefined }) {
   const at = useSettings().data?.deleteAt ?? me?.deleteAt;
   if (!at || !me) return null;
   const owner = me.workspace.can.includes('transfer'), account = at === me.deleteAt;
-  return <p role="status" className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 bg-[#FDF1F0] px-4 py-2 text-sm text-destructive">{account ? 'Your account' : me.workspace.name} will be deleted on {shortDate(at)}.{(account || owner) && <Link href={account ? '/settings' : '/settings/data'} className="font-medium underline">{account ? 'Keep it' : 'Keep it or download your data'}</Link>}</p>;
+  return <p role="status" className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 bg-danger-soft px-4 py-2 text-sm text-destructive">{account ? 'Your account' : me.workspace.name} will be deleted on {shortDate(at)}.{(account || owner) && <Link href={account ? '/settings' : '/settings/data'} className="font-medium underline">{account ? 'Keep it' : 'Keep it or download your data'}</Link>}</p>;
 }
 /** A full load, so nothing from the other workspace stays on screen. */
 async function switchTo(workspaceId: string) { try { await api('/workspace/switch', json({ workspaceId })); window.location.assign('/dashboard'); } catch (e) { toast.error(errorMessage(e)); } }
@@ -166,11 +186,10 @@ function UpgradeCard() {
   if (!plan || !me.workspace.can.includes('billing') || (plan.status !== 'free' && plan.status !== 'trial' && plan.status !== 'past_due')) return null;
   const days = plan.trialEndsAt ? Math.max(0, Math.ceil((Date.parse(plan.trialEndsAt) - Date.now()) / 86_400_000)) : 0, max = plan.limits.documents;
   return (
-    <div className="relative mb-3 shrink-0 animate-enter overflow-hidden rounded-2xl bg-linear-to-br from-[#2B3B39] to-[#131a19] p-4 text-white shadow-soft">
-      <span aria-hidden className="absolute -right-6 -top-8 size-24 rounded-full bg-primary/50 blur-2xl" />
-      <p className="relative text-sm font-medium">{plan.status === 'trial' ? `${PLAN_TITLES[plan.name]} trial` : plan.status === 'past_due' ? 'Payment failed' : `${PLAN_TITLES[plan.name]} plan`}</p>
-      <p className="relative mt-0.5 text-xs text-white/80">{plan.status === 'trial' ? `${plural(days, 'day')} left` : plan.status === 'past_due' ? 'Update your card to keep your plan' : max !== null ? `${Math.min(plan.sentThisMonth, max)} of ${plural(max, 'document')} used this month` : ''}</p>
-      <Link href="/billing" className="relative mt-3 flex h-8 items-center justify-center rounded-lg bg-primary text-xs font-medium text-primary-foreground transition-shadow duration-200 hover:shadow-glow">See plans</Link>
+    <div className="mb-3 mt-1 flex shrink-0 animate-enter items-center gap-2 rounded-2xl bg-[#1d2927] py-2 pl-3 pr-2 text-white shadow-soft">
+      <div className="min-w-0 flex-1"><p className="truncate text-sm font-medium">{plan.status === 'trial' ? `${PLAN_TITLES[plan.name]} trial` : plan.status === 'past_due' ? 'Payment failed' : `${PLAN_TITLES[plan.name]} plan`}</p>
+        <p className="truncate text-xs text-white/80">{plan.status === 'trial' ? `${plural(days, 'day')} left` : plan.status === 'past_due' ? 'Update your card' : max !== null ? `${Math.min(plan.sentThisMonth, max)} of ${max} sent` : ''}</p></div>
+      <Link href="/billing" className="flex h-8 shrink-0 items-center justify-center rounded-lg bg-primary px-2.5 text-xs font-medium text-primary-foreground transition-shadow duration-200 hover:shadow-glow">See plans</Link>
     </div>
   );
 }
@@ -178,7 +197,7 @@ export function PageFrame({ title, action, children }: { title: string; action?:
   return (
     <div className="flex h-full flex-col">
       <title>{title}</title>
-      <div className="flex min-h-16 items-center justify-between gap-4 border-b px-4 py-3 sm:px-8 lg:px-10"><h1 className="text-xl">{title}</h1><div className="flex items-center gap-2">{action}<Bell /></div></div>
+      <div className="flex min-h-16 items-center justify-between gap-4 border-b px-4 py-3 sm:px-8 lg:px-10"><h1 className="text-xl">{title}</h1><div className="flex items-center gap-2">{action}<HelpButton className="rounded-xl border p-2.5 transition-colors duration-200 hover:bg-segment max-sm:hidden" /><Bell /></div></div>
       <div tabIndex={0} role="group" aria-label={title} className="min-h-0 flex-1 space-y-8 overflow-y-auto px-4 py-6 outline-none focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-ring/50 sm:px-8 lg:px-10">{children}</div>
     </div>
   );

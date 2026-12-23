@@ -19,7 +19,7 @@ import { type DraftPerson, type DraftState, newPerson } from './use-draft';
 
 /** Removes gaps, so the steps always read 1, 2, 3. */
 const tidy = (people: DraftPerson[]) => { const steps = [...new Set(people.map((p) => p.step))].sort((a, b) => a - b); return people.map((p) => ({ ...p, step: steps.indexOf(p.step) + 1 })); };
-const special = (p: DraftPerson) => p.inPerson || p.emailCode || !!p.delayHours || !!p.condition || p.hiddenDocumentIds.length > 0 || p.language !== 'en' || p.delivery !== 'EMAIL' || p.smsCode;
+const special = (p: DraftPerson) => p.inPerson || p.emailCode || !!p.delayHours || !!p.condition || p.hiddenDocumentIds.length > 0 || p.language !== 'en' || p.delivery !== 'EMAIL' || p.smsCode || p.idCheck || p.witness;
 
 export function PeopleStep({ env, d, strict, onChange }: { env: EnvelopeDetailDto; d: DraftState; strict: boolean; onChange: (e: EnvelopeDetailDto) => void }) {
   const { data: me } = useMe(), template = env.status === 'TEMPLATE';
@@ -55,7 +55,7 @@ export function PeopleStep({ env, d, strict, onChange }: { env: EnvelopeDetailDt
           </div>}
         </div>
         <ol className="space-y-2">{env.documents.map((x) => (
-          <li key={x.id} className="flex animate-enter items-center gap-4 rounded-2xl border bg-tile px-4 py-3"><PdfBadge /><div className="min-w-0 flex-1"><p className="truncate text-sm font-medium">{x.name}</p><p className="text-xs text-muted-foreground">{pages(x.pageCount)}</p></div>
+          <li key={x.id} className="flex animate-enter items-center gap-4 rounded-2xl border bg-tile px-4 py-3"><PdfBadge /><div className="min-w-0 flex-1"><p className="truncate text-sm font-medium">{x.name}</p><p className="text-xs text-muted-foreground">{pages(x.pageCount)}</p><MustAccept env={env} doc={x} onChange={onChange} /></div>
             {env.documents.length > 1 && <button aria-label={`Remove ${x.name}`} className="rounded-lg p-2 text-menu hover:bg-well" onClick={async () => { try { onChange(await api(`/envelopes/${env.id}/documents/${x.id}`, json({}, 'DELETE'))); toast(`${x.name} is back in My files.`); void refreshDocuments(); } catch (e) { toast.error(errorMessage(e)); } }}><TrashIcon size={17} /></button>}</li>
         ))}</ol>
       </section>
@@ -68,7 +68,7 @@ export function PeopleStep({ env, d, strict, onChange }: { env: EnvelopeDetailDt
         <datalist id="contact-names">{contacts.map((c) => <option key={c.id} value={c.name}>{c.email}</option>)}</datalist><datalist id="contact-emails">{contacts.map((c) => <option key={c.id} value={c.email}>{c.name}</option>)}</datalist>
         <ul className="space-y-3">{people.map((p, i) => {
           const show = (f: string) => { const m = d.errors[`${p.key}.${f}`] ?? (strict ? d.gaps[`${p.key}.${f}`] : undefined); return m && (strict || m.includes('already')) ? m : undefined; };
-          const field = (f: 'name' | 'email' | 'roleName', label: string, placeholder = label) => <div className="min-w-0"><Input id={`${f}-${p.key}`} type={f === 'email' ? 'email' : 'text'} list={f === 'name' ? 'contact-names' : f === 'email' ? 'contact-emails' : undefined} aria-label={`${label} of person ${i + 1}`} placeholder={placeholder} autoComplete="off" value={p[f]} aria-invalid={!!show(f)} aria-describedby={show(f) ? `${f}-${p.key}-note` : undefined} onChange={(e) => type(p, f, e.target.value)} className="bg-white" />{show(f) && <p id={`${f}-${p.key}-note`} className="mt-1 text-sm text-destructive">{show(f)}</p>}</div>;
+          const field = (f: 'name' | 'email' | 'roleName', label: string, placeholder = label) => <div className="min-w-0"><Input id={`${f}-${p.key}`} type={f === 'email' ? 'email' : 'text'} list={f === 'name' ? 'contact-names' : f === 'email' ? 'contact-emails' : undefined} aria-label={`${label} of person ${i + 1}`} placeholder={placeholder} autoComplete="off" value={p[f]} aria-invalid={!!show(f)} aria-describedby={show(f) ? `${f}-${p.key}-note` : undefined} onChange={(e) => type(p, f, e.target.value)} className="bg-panel" />{show(f) && <p id={`${f}-${p.key}-note`} className="mt-1 text-sm text-destructive">{show(f)}</p>}</div>;
           const group = p.groupId ? groups.find((g) => g.id === p.groupId) : null, more = open[p.key] ?? special(p);
           return (
             <li key={p.key} className="animate-enter space-y-4 rounded-card border bg-tile p-4">
@@ -79,7 +79,7 @@ export function PeopleStep({ env, d, strict, onChange }: { env: EnvelopeDetailDt
                   {!template && p.roleName && !p.groupId && <p className="text-sm text-muted-foreground sm:col-span-2">{p.roleName}</p>}
                   {p.groupId ? <div className="sm:col-span-2"><p className="flex min-h-11 items-center gap-2 text-sm font-medium"><UsersThreeIcon size={18} />{group?.name ?? 'This group was removed'}</p>{group && <p className="break-words text-xs text-muted-foreground">{group.members.map((m) => m.name).join(', ')}. The first of them to finish counts.</p>}</div>
                     : <>{field('name', 'Name', template ? 'Name (optional)' : 'Name')}{field('email', 'Email', template || p.inPerson ? 'Email (optional)' : 'Email')}</>}
-                  <div><select aria-label={`Role of person ${i + 1}`} value={p.role} onChange={(e) => { const role = e.target.value as RecipientRole; change(p.key, { role, ...(mustAct(role) ? {} : { inPerson: false, emailCode: false, smsCode: false }) }); }} className={selectClass}>{recipientRole.options.map((r) => <option key={r} value={r}>{ROLE[r].label}</option>)}</select><p className="mt-1 text-xs text-muted-foreground">{ROLE[p.role].hint}</p></div>
+                  <div><select aria-label={`Role of person ${i + 1}`} value={p.role} onChange={(e) => { const role = e.target.value as RecipientRole; change(p.key, { role, ...(role === 'SIGNER' ? {} : { witness: false }), ...(mustAct(role) ? {} : { inPerson: false, emailCode: false, smsCode: false }) }); }} className={selectClass}>{recipientRole.options.map((r) => <option key={r} value={r}>{ROLE[r].label}</option>)}</select><p className="mt-1 text-xs text-muted-foreground">{ROLE[p.role].hint}</p></div>
                   <div className="flex items-start gap-3">
                     {ordered && <select aria-label={`Step of person ${i + 1}`} value={p.step} onChange={(e) => change(p.key, { step: Number(e.target.value) })} className={cn(selectClass, 'w-24')}>{people.map((_, n) => <option key={n} value={n + 1}>Step {n + 1}</option>)}</select>}
                     <Button type="button" variant="ghost" className="h-11" aria-expanded={more} aria-label={`More options for person ${i + 1}`} onClick={() => setOpen({ ...open, [p.key]: !more })}>Options<CaretDownIcon className={cn('transition-transform duration-300 ease-enter', more && 'rotate-180')} /></Button>
@@ -98,4 +98,12 @@ export function PeopleStep({ env, d, strict, onChange }: { env: EnvelopeDetailDt
       </section>
     </div>
   );
+}
+function MustAccept({ env, doc, onChange }: { env: EnvelopeDetailDto; doc: EnvelopeDetailDto['documents'][number]; onChange: (e: EnvelopeDetailDto) => void }) {
+  const [on, setOn] = useState(doc.mustAccept);
+  async function set(mustAccept: boolean) {
+    setOn(mustAccept);
+    try { onChange(await api(`/envelopes/${env.id}/documents/${doc.id}`, json({ mustAccept }, 'PATCH'))); } catch (e) { setOn(!mustAccept); toast.error(errorMessage(e)); }
+  }
+  return <label className="mt-1.5 flex items-center gap-2 text-sm text-menu"><input type="checkbox" checked={on} aria-label={`Everyone has to read and accept ${doc.name}`} className="size-4 shrink-0 accent-[#5c8514]" onChange={(e) => void set(e.target.checked)} />Has to be read and accepted</label>;
 }

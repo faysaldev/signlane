@@ -43,10 +43,10 @@ export function Checker() {
   return (
     <main id="main" className="flex min-h-dvh flex-col items-center gap-10 bg-frame p-4 pt-8">
       <Link href="/" className="rounded-lg"><Logo /></Link>
-      <div className="my-auto w-full max-w-xl animate-enter space-y-6 rounded-panel bg-white p-6 text-center shadow-soft sm:p-12">
+      <div className="my-auto w-full max-w-xl animate-enter space-y-6 rounded-panel bg-raised p-6 text-center shadow-soft sm:p-12">
         <h1 className="text-3xl">Check a signed PDF</h1>
         <p className="text-muted-foreground">Find out whether a PDF completed with {APP_NAME} is still exactly as it was signed. The file stays on your device. Only its fingerprint is sent to us.</p>
-        <label onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); void check(e.dataTransfer.files[0]); }} className={cn('flex cursor-pointer flex-col items-center gap-3 rounded-card border border-dashed border-[#c9c9c1] bg-tile p-10 transition-[background-color,border-color] duration-200 focus-within:ring-2 focus-within:ring-ring hover:border-ring', over && 'border-ring bg-[#EDF9D4]')}>
+        <label onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); void check(e.dataTransfer.files[0]); }} className={cn('flex cursor-pointer flex-col items-center gap-3 rounded-card border border-dashed border-line bg-tile p-10 transition-[background-color,border-color] duration-200 focus-within:ring-2 focus-within:ring-ring hover:border-ring', over && 'border-ring bg-good-soft')}>
           <FilePdfIcon size={36} className="text-[#D83A41]" /><span className="font-medium">{busy ? 'Checking' : 'Choose a PDF or drop it here'}</span>
           <input type="file" accept="application/pdf,.pdf" className="sr-only" aria-label="PDF to check" onChange={(e) => { void check(e.target.files?.[0]); e.target.value = ''; }} />
         </label>

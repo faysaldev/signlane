@@ -14,10 +14,10 @@ const env = {
   STRIPE_SECRET_KEY: 'sk_test_stand_in', STRIPE_WEBHOOK_SECRET: 'whsec_stand_in', STRIPE_CONNECT_WEBHOOK_SECRET: 'whsec_connect', STRIPE_API_URL: 'http://127.0.0.1:12114', STRIPE_PRICE_PERSONAL: '', STRIPE_PRICE_STANDARD: '', STRIPE_PRICE_BUSINESS: '',
 };
 // The API runs as a test, because only then may it talk to stand-ins (e2e/services.mjs) instead of the real services.
-const names = ['GOOGLE', 'DROPBOX', 'MICROSOFT', 'SLACK', 'HUBSPOT', 'SALESFORCE'].flatMap((p) => [`${p}_CLIENT_ID`, `${p}_CLIENT_SECRET`]);
+const names = ['GOOGLE', 'DROPBOX', 'MICROSOFT', 'SLACK', 'HUBSPOT', 'SALESFORCE', 'QUICKBOOKS', 'XERO'].flatMap((p) => [`${p}_CLIENT_ID`, `${p}_CLIENT_SECRET`]);
 const apiEnv = {
   ...env, NODE_ENV: 'test', LOG_LEVEL: 'info', STAND_IN_URL: 'http://127.0.0.1:12120', ALLOW_PRIVATE_HOSTS: '127.0.0.1:12120,127.0.0.1:12121', DNS_FILE: '/tmp/esign-e2e-dns.json', ANTHROPIC_API_KEY: 'stand-in',
-  TWILIO_ACCOUNT_SID: 'AC1', TWILIO_AUTH_TOKEN: 'stand-in', TWILIO_FROM: '+15005550006', TWILIO_WHATSAPP_FROM: '+15005550007', ...Object.fromEntries(names.map((n) => [n, 'stand-in'])),
+  STRIPE_IDENTITY: 'true', PROOF_API_KEY: 'stand-in', GMAIL_ADDON_CLIENT_ID: 'gmail-client', GMAIL_ADDON_SERVICE_ACCOUNT: 'addon@gcp.test', TWILIO_ACCOUNT_SID: 'AC1', TWILIO_AUTH_TOKEN: 'stand-in', TWILIO_FROM: '+15005550006', TWILIO_WHATSAPP_FROM: '+15005550007', ...Object.fromEntries(names.map((n) => [n, 'stand-in'])),
 };
 // Domain records the tests answer with, in place of the real DNS. Tests add to it.
 if (!process.env.PW_REUSE && !process.env.TEST_WORKER_INDEX) writeFileSync(apiEnv.DNS_FILE, '{}');

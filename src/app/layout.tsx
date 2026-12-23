@@ -3,6 +3,7 @@ import type { Metadata, Viewport } from 'next';
 import { Caveat, Dancing_Script, Great_Vibes, Plus_Jakarta_Sans, Sacramento, Source_Serif_4 } from 'next/font/google';
 import type { ReactNode } from 'react';
 import { Toaster } from 'sonner';
+import { PhoneApp } from '@/components/app/install';
 import { ClickRing } from '@/components/click-ring';
 import './globals.css';
 
@@ -26,12 +27,12 @@ export const viewport: Viewport = { themeColor: '#F2F2ED' };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className={[jakarta, serif, s1, s2, s3, s4].map((f) => f.variable).join(' ')}>
+    <html lang="en" suppressHydrationWarning className={[jakarta, serif, s1, s2, s3, s4].map((f) => f.variable).join(' ')}>
       <body>
-        <a href="#main" className="sr-only z-50 rounded-lg bg-white px-4 py-2 focus:not-sr-only focus:fixed focus:left-4 focus:top-4">Skip to content</a>
+        <a href="#main" className="sr-only z-50 rounded-lg bg-panel px-4 py-2 focus:not-sr-only focus:fixed focus:left-4 focus:top-4">Skip to content</a>
         {children}
-        <ClickRing />
-        <Toaster position="bottom-right" toastOptions={{ style: { borderRadius: 16, fontFamily: 'inherit', border: '1px solid var(--border)' } }} />
+        <ClickRing /><PhoneApp />
+        <Toaster position="bottom-right" toastOptions={{ style: { borderRadius: 16, fontFamily: 'inherit', border: '1px solid var(--border)', background: 'var(--popover)', color: 'var(--popover-foreground)' } }} />
       </body>
     </html>
   );

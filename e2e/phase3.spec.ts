@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { type Browser, type BrowserContextOptions, devices, expect, type Page, test } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { account, addPeople, drawSignature, PASSWORD, pdf, placeFor, signPath, someone, settled } from './helpers';
+import { account, addPeople, drawSignature, PASSWORD, pdf, placeFor, signPath, someone, settled, sent } from './helpers';
 
 const BASE = { baseURL: process.env.E2E_URL ?? 'http://localhost:3210' }, H = { Origin: BASE.baseURL };
 const DESKTOP: BrowserContextOptions = { ...BASE, viewport: { width: 1440, height: 900 } }, PHONE: BrowserContextOptions = { ...BASE, ...devices['Pixel 7'] };
@@ -83,7 +83,7 @@ test('a template with every kind of field, from building to signing', async ({ b
   await page.locator('[data-field="ATTACHMENT"]').click();
   await expect(page.getByText('The template keeps this fixed')).toBeVisible();
   await next(page);
-  await page.getByRole('button', { name: 'Send now' }).click();
+  await page.getByRole('button', { name: 'Send now' }).click(); await sent(page);
   await expect(page.getByText('Waiting for Ines Duarte')).toBeVisible();
   // Sign it on a phone
   const phone = await open(browser, PHONE);
@@ -135,7 +135,7 @@ test('a visitor fills in a public form', async ({ browser }) => {
   const page = await open(browser); await account(page); await template(page);
   await page.goto('/brand'); await page.getByLabel('Name shown to signers').fill('Harbour Rescue'); await page.getByLabel('Colour', { exact: true }).fill('#1D4F8C'); await page.getByRole('button', { name: 'Save brand' }).click(); await expect(page.getByText('Brand saved.')).toBeVisible();
   await page.goto('/forms'); await page.getByRole('button', { name: 'New form' }).first().click();
-  await page.getByLabel('Template').selectOption({ label: 'Volunteer agreement' }); await page.getByLabel('Text above the form (optional)').fill('Join us for the spring season.');
+  await page.getByLabel('Template', { exact: true }).selectOption({ label: 'Volunteer agreement' }); await page.getByLabel('Text above the form (optional)').fill('Join us for the spring season.');
   await page.getByRole('button', { name: 'Create form' }).click();
   await expect(page.getByRole('heading', { name: 'Volunteer agreement' })).toBeVisible();
   await shot(page, 'p3-forms'); await check(page, 'forms');
@@ -162,7 +162,7 @@ test('signing in person on the sender’s device', async ({ browser }) => {
   const e = await call<Env>(page, 'POST', '/envelopes', { documentId: (await file(page, 'Rental waiver.pdf', await pdf())).id });
   await page.goto(`/envelopes/${e.id}`);
   await page.getByLabel('Name of person 1').fill('Amara Silva'); await page.getByRole('button', { name: 'More options for person 1' }).click(); await page.getByText('Signs in person, on your device').click();
-  await next(page); await placeFor(page, 'Amara Silva', ['Signature']); await next(page); await page.getByRole('button', { name: 'Send now' }).click();
+  await next(page); await placeFor(page, 'Amara Silva', ['Signature']); await next(page); await page.getByRole('button', { name: 'Send now' }).click(); await sent(page);
   await page.getByRole('button', { name: 'Sign on this device' }).click();
   await shot(page, 'p3-in-person'); await check(page, 'hand over');
   await page.getByRole('button', { name: 'Start signing' }).click();
@@ -215,7 +215,7 @@ test('groups, a condition and a delay', async ({ browser }) => {
   await page.getByLabel('Take part').selectOption({ label: 'If Priya Nair answers “Over 5,000”' });
   await expect(page.getByText('All changes saved')).toBeVisible();
   await shot(page, 'p3-condition'); await check(page, 'person options');
-  await next(page); await next(page); await expect(page.getByText('Only for some answers')).toBeVisible(); await page.getByRole('button', { name: 'Send now' }).click(); await expect(page.getByText('Waiting for Priya Nair')).toBeVisible();
+  await next(page); await next(page); await expect(page.getByText('Only for some answers')).toBeVisible(); await page.getByRole('button', { name: 'Send now' }).click(); await sent(page); await expect(page.getByText('Waiting for Priya Nair')).toBeVisible();
   const s = await open(browser); await s.goto(await signPath(a)); await consent(s); await s.getByRole('button', { name: 'Sign', exact: true }).click(); await drawSignature(s);
   await s.waitForTimeout(500); if (await s.getByRole('button', { name: /^(Next|Done)$/ }).isVisible()) await s.getByRole('button', { name: /^(Next|Done)$/ }).click();
   await s.getByRole('button', { name: 'Finish and sign' }).click();
@@ -242,13 +242,13 @@ test('someone signs while a person is away', async ({ browser }) => {
   const away = await open(browser), awayEmail = await account(away, 'Priya Nair'), standIn = someone();
   await away.goto('/settings');
   await away.getByLabel('Their name').fill('Tom Okafor'); await away.getByLabel('Their email').fill(standIn);
-  await away.getByLabel('Last day').fill(new Date(Date.now() + 5 * 86_400_000).toISOString().slice(0, 10));
+  await away.getByLabel('Last day').fill(new Date(Date.now() + 5 * 86_400_000).toLocaleDateString('en-CA'));
   await away.getByRole('button', { name: 'Save', exact: true }).click(); await expect(away.getByText(/Tom Okafor/).first()).toBeVisible();
   await check(away, 'delegation');
   const page = await open(browser); await account(page);
   const e = await call<Env>(page, 'POST', '/envelopes', { documentId: (await file(page, 'Lease.pdf', await pdf())).id });
   await page.goto(`/envelopes/${e.id}`); await addPeople(page, [{ name: 'Priya Nair', email: awayEmail }]);
-  await next(page); await placeFor(page, 'Priya Nair', ['Signature']); await next(page); await page.getByRole('button', { name: 'Send now' }).click();
+  await next(page); await placeFor(page, 'Priya Nair', ['Signature']); await next(page); await page.getByRole('button', { name: 'Send now' }).click(); await sent(page);
   await expect(page.getByText(/Tom Okafor/).first()).toBeVisible({ timeout: 10_000 });
   const tom = await open(browser); await tom.goto(await signPath(standIn)); await consent(tom); await expect(tom.getByRole('button', { name: 'Sign', exact: true })).toBeVisible();
 });

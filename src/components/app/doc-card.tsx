@@ -14,13 +14,13 @@ export function CardFace({ status, title, meta, preview, aside, label }: { statu
     <>
       <div className="relative h-32 overflow-hidden rounded-2xl" style={{ background: cardGradient(status) }}>
         <StatusPill key={status} status={status} label={label} className="absolute left-2.5 top-2.5 z-10" />
-        <div className="absolute left-1/2 top-7 w-36 -translate-x-1/2 -rotate-3 overflow-hidden rounded-lg bg-white shadow-soft transition-transform duration-500 ease-enter group-hover:-translate-y-1.5 motion-reduce:transform-none">{preview}</div>
+        <div className="absolute left-1/2 top-7 w-36 -translate-x-1/2 -rotate-3 overflow-hidden rounded-lg paper bg-white shadow-soft transition-transform duration-500 ease-enter group-hover:-translate-y-1.5 motion-reduce:transform-none">{preview}</div>
       </div>
       <div className="flex items-center justify-between gap-2 px-2 pb-1 pt-3"><div className="min-w-0"><p className="truncate text-sm font-medium">{title}</p><p className="truncate text-xs text-muted-foreground">{meta}</p></div>{aside}</div>
     </>
   );
 }
-export const cardClass = 'group block rounded-card border border-transparent bg-card-soft p-2 transition-[transform,box-shadow,border-color] duration-200 ease-enter hover:-translate-y-1 hover:border-white hover:shadow-lift focus-visible:shadow-lift';
+export const cardClass = 'group block rounded-card border border-transparent bg-card-soft p-2 transition-[transform,box-shadow,border-color] duration-200 ease-enter hover:-translate-y-1 hover:border-panel hover:shadow-lift focus-visible:shadow-lift';
 export function DocCard({ doc, index }: { doc: DocumentDto; index: number }) {
   return (
     <div className="stagger animate-enter" style={{ '--i': index } as React.CSSProperties}>

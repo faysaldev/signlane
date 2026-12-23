@@ -3,7 +3,7 @@ import { type Currency, moneyInput, parseMoney } from '@/shared';
 import { cn } from 'cn';
 import { type ComponentProps, useState } from 'react';
 
-const base = 'h-10 w-full min-w-0 rounded-lg border border-input bg-white px-3 text-sm shadow-xs outline-none transition-[color,box-shadow] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive disabled:opacity-60';
+const base = 'h-10 w-full min-w-0 rounded-lg border border-input bg-panel px-3 text-sm shadow-xs outline-none transition-[color,box-shadow] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive disabled:opacity-60';
 export const inputClass = base;
 type Rest = Omit<ComponentProps<'input'>, 'value' | 'onChange'>;
 /** Keeps what was typed until it is a real number, so "1." or an empty box never becomes a wrong price. */

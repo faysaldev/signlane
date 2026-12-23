@@ -11,10 +11,10 @@ function toError(status: number, text: string): ApiError {
 let embed: string | null = null;
 export const setEmbedSession = (session: string | null) => { embed = session; };
 const embedHeader = (): Record<string, string> => (embed ? { 'X-Embed-Session': embed } : {});
-export async function api<T = void>(path: string, opts: { method?: string; body?: unknown } = {}): Promise<T> {
+export async function api<T = void>(path: string, opts: { method?: string; body?: unknown; /** Lets the request finish when the page is closed. */ keepalive?: boolean } = {}): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(`/api${path}`, { method: opts.method ?? 'GET', headers: { ...embedHeader(), ...(opts.body !== undefined ? { 'Content-Type': 'application/json' } : {}) }, ...(opts.body !== undefined ? { body: JSON.stringify(opts.body) } : {}) });
+    res = await fetch(`/api${path}`, { method: opts.method ?? 'GET', keepalive: opts.keepalive && JSON.stringify(opts.body ?? null).length < 60_000, headers: { ...embedHeader(), ...(opts.body !== undefined ? { 'Content-Type': 'application/json' } : {}) }, ...(opts.body !== undefined ? { body: JSON.stringify(opts.body) } : {}) });
   } catch { throw toError(0, ''); }
   const text = await res.text();
   if (!res.ok) throw toError(res.status, text);
@@ -59,4 +59,12 @@ export const fileBlobUrl = (id: string, kind: 'original' | 'final') =>
 export async function downloadFile(id: string, kind: 'original' | 'final'): Promise<void> {
   const { url } = await api<{ url: string }>(`/documents/${id}/file?kind=${kind}&download=1`);
   window.location.assign(url);
+}
+/** Several documents in one ZIP file. */
+export async function downloadZip(ids: string[]): Promise<void> {
+  let res: Response;
+  try { res = await fetch('/api/documents/zip', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids }) }); } catch { throw toError(0, ''); }
+  if (!res.ok) throw toError(res.status, await res.text());
+  const a = document.createElement('a'), url = URL.createObjectURL(await res.blob().catch(() => { throw toError(0, ''); }));
+  a.href = url; a.download = 'Documents.zip'; a.click(); setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }

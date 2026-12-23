@@ -18,10 +18,11 @@ import { fileSize, pages, shortDate } from '@/lib/format';
 import { refreshDocuments, useDocuments } from '@/lib/hooks';
 import { useMe } from '@/lib/hooks';
 import { FolderBar, OrganiseDialog, type Place } from './folders';
+import { ManyBar } from './many';
 import { useUpload } from './upload';
 
 export function PdfBadge() {
-  return <span aria-hidden className="relative flex h-9 w-8 shrink-0 items-end rounded-md border border-[#e3e3de] bg-white"><span className="-ml-1 mb-1 rounded bg-[#D83A41] px-1 py-px text-[9px] font-semibold text-white">PDF</span></span>;
+  return <span aria-hidden className="relative flex h-9 w-8 shrink-0 items-end rounded-md border border-[#e3e3de] bg-panel"><span className="-ml-1 mb-1 rounded bg-[#D83A41] px-1 py-px text-[9px] font-semibold text-white">PDF</span></span>;
 }
 const TABS = [{ key: undefined, label: 'All', icon: FileTextIcon, count: 'all' }, { key: 'DRAFT', label: 'Drafts', icon: FileDashedIcon, count: 'draft' }, { key: 'AWAITING', label: 'Awaiting', icon: ClockIcon, count: 'awaiting' }, { key: 'COMPLETED', label: 'Signed', icon: CheckCircleIcon, count: 'completed' }] as const;
 type Sort = 'name' | 'updatedAt';
@@ -35,6 +36,8 @@ export function DocTable({ pageSize = 6, heading }: { pageSize?: number; heading
   const [page, setPage] = useState(1);
   const [renaming, setRenaming] = useState<DocumentDto | null>(null);
   const [deleting, setDeleting] = useState<DocumentDto | null>(null);
+  const many = !heading, [chosen, setChosen] = useState<ReadonlyMap<string, DocumentDto>>(new Map()), none = () => setChosen(new Map());
+  const flip = (docs: DocumentDto[], on: boolean) => setChosen((c) => { const n = new Map(c); for (const d of docs) if (on) n.set(d.id, d); else n.delete(d.id); return n; });
   const { data, error, isLoading } = useDocuments({ ...place, status, sort: sort.by, dir: sort.dir, page, pageSize });
   const last = data ? Math.max(1, Math.ceil(data.total / pageSize)) : 1;
   if (page > last) setPage(last); // the last row of the last page was deleted
@@ -49,13 +52,13 @@ export function DocTable({ pageSize = 6, heading }: { pageSize?: number; heading
         {heading && <h2 className="text-2xl">{heading}</h2>}
         <div role="group" aria-label="Filter by status" className="flex max-w-full overflow-x-auto rounded-xl bg-segment p-1">
           {TABS.map((t) => (
-            <button key={t.label} aria-pressed={status === t.key} onClick={() => { setStatus(t.key); setPage(1); }} className={cn('flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-3 text-sm transition-[background-color,box-shadow] duration-200', status === t.key ? 'bg-white shadow-soft' : 'text-muted-foreground hover:text-foreground')}>
-              <t.icon size={16} />{t.label}<span className="text-muted-foreground">{data?.counts[t.count] ?? ''}</span>
+            <button key={t.label} aria-pressed={status === t.key} onClick={() => { setStatus(t.key); setPage(1); none(); }} className={cn('flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-3 text-sm transition-[background-color,box-shadow] duration-200', status === t.key ? 'bg-raised shadow-soft' : 'text-muted-foreground hover:text-foreground')}>
+              <t.icon size={16} />{t.label}<span className="min-w-[1ch] tabular-nums text-muted-foreground">{data?.counts[t.count] ?? ''}</span>
             </button>
           ))}
         </div>
       </div>
-      {!heading && <FolderBar kind="DOCUMENT" value={place} onChange={(p) => { setPlace(p); setPage(1); }} />}
+      {!heading && <FolderBar kind="DOCUMENT" value={place} onChange={(p) => { setPlace(p); setPage(1); none(); }} />}
       {error && !data ? <div className="rounded-card bg-tile p-10 text-center"><p>{errorMessage(error)}</p><Button variant="outline" className="mt-4" onClick={() => void refreshDocuments()}>Try again</Button></div>
         : isLoading && !data ? <div className="space-y-2" aria-label="Loading">{[0, 1, 2, 3].map((i) => <div key={i} className="h-16 animate-pulse rounded-xl bg-tile" />)}</div>
         : !data?.items.length ? (
@@ -68,13 +71,15 @@ export function DocTable({ pageSize = 6, heading }: { pageSize?: number; heading
         ) : (
           <table className="w-full table-fixed border-separate border-spacing-0 text-sm">
             <thead><tr className="text-left text-muted-foreground [&>th]:h-12 [&>th]:bg-muted [&>th]:font-normal">
-              <th scope="col" className="rounded-l-xl pl-4">{head('name', 'Document')}</th><th scope="col" className="hidden w-32 md:table-cell">Status</th><th scope="col" className="hidden w-28 xl:table-cell">Size</th><th scope="col" className="hidden w-36 sm:table-cell">{head('updatedAt', 'Edited')}</th><th scope="col" className="w-28">Action</th><th scope="col" className="w-12 rounded-r-xl"><span className="sr-only">More</span></th>
+              {many && <th scope="col" className="w-11 rounded-l-xl pl-3"><input type="checkbox" aria-label="Choose all on this page" checked={data.items.every((d) => chosen.has(d.id))} ref={(n) => { if (n) n.indeterminate = data.items.some((d) => chosen.has(d.id)) && !data.items.every((d) => chosen.has(d.id)); }} onChange={(e) => flip(data.items, e.target.checked)} className="block size-5 accent-[#5c8514]" /></th>}
+              <th scope="col" className={many ? 'pl-1' : 'rounded-l-xl pl-4'}>{head('name', 'Document')}</th><th scope="col" className="hidden w-32 md:table-cell">Status</th><th scope="col" className="hidden w-28 xl:table-cell">Size</th><th scope="col" className="hidden w-36 sm:table-cell">{head('updatedAt', 'Edited')}</th><th scope="col" className="w-28 max-sm:w-24">Action</th><th scope="col" className="w-12 rounded-r-xl max-sm:w-9"><span className="sr-only">More</span></th>
             </tr></thead>
             <tbody>
               {data.items.map((d, i) => (
                 <tr key={d.id} style={{ '--i': i } as React.CSSProperties} className="stagger animate-row transition-colors duration-200 hover:bg-segment! [&>td]:h-17 [&>td]:border-b [&:last-child>td]:border-0">
-                  <td className="pl-4 pr-3"><Link href={documentHref(d)} className="flex items-center gap-4 rounded-lg"><PdfBadge /><span className="min-w-0"><span className="block truncate font-medium">{d.name}</span><span className="block truncate text-xs text-muted-foreground">{pages(d.pageCount)}{me && d.owner.id !== me.id && ` · ${d.owner.name}`}{d.tags.length > 0 && ` · ${d.tags.join(', ')}`}</span></span></Link></td>
-                  <td className="hidden md:table-cell"><StatusPill {...documentStatus(d)} className="border-border bg-white" /></td>
+                  {many && <td className="pl-3"><input type="checkbox" aria-label={`Choose ${d.name}`} checked={chosen.has(d.id)} onChange={(e) => flip([d], e.target.checked)} className="block size-5 accent-[#5c8514]" /></td>}
+                  <td className={cn('pr-3', many ? 'pl-1' : 'pl-4')}><Link href={documentHref(d)} className="flex items-center gap-4 rounded-lg max-sm:gap-3 max-sm:py-2"><PdfBadge /><span className="min-w-0"><span title={d.name} className="block font-medium max-sm:line-clamp-2 max-sm:break-words sm:truncate">{d.name}</span><span className="block truncate text-xs text-muted-foreground">{pages(d.pageCount)}{me && d.owner.id !== me.id && ` · ${d.owner.name}`}{d.tags.length > 0 && ` · ${d.tags.join(', ')}`}</span></span></Link></td>
+                  <td className="hidden md:table-cell"><StatusPill {...documentStatus(d)} className="border-border bg-panel" /></td>
                   <td className="hidden text-muted-foreground xl:table-cell">{fileSize(d.sizeBytes)}</td>
                   <td className="hidden text-muted-foreground sm:table-cell">{shortDate(d.updatedAt)}</td>
                   <td>{d.status === 'COMPLETED' ? <Button size="sm" variant="outline" onClick={() => downloadFile(d.id, 'final').catch((e) => toast.error(errorMessage(e)))}>Download</Button> : <Button size="sm" variant={d.envelope && d.envelope.status !== 'DRAFT' ? 'outline' : 'default'} asChild><Link href={documentHref(d)}>{!d.envelope ? (d.owner.id === me?.id && send ? 'Sign now' : 'View') : d.envelope.status === 'DRAFT' ? 'Continue' : 'View'}</Link></Button>}</td>
@@ -96,6 +101,7 @@ export function DocTable({ pageSize = 6, heading }: { pageSize?: number; heading
           </table>
         )}
       {last > 1 && <div className="flex items-center justify-end gap-3 text-sm"><Button size="sm" variant="outline" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</Button><span>Page {page} of {last}</span><Button size="sm" variant="outline" disabled={page >= last} onClick={() => setPage(page + 1)}>Next</Button></div>}
+      {chosen.size > 0 && <ManyBar chosen={[...chosen.values()]} send={send} clear={none} />}
       <OrganiseDialog kind="DOCUMENT" item={organising} onClose={() => setOrganising(null)} save={(v) => api(`/documents/${organising!.id}`, json(v, 'PATCH'))} />
       <Dialog open={!!renaming} onOpenChange={(o) => !o && setRenaming(null)}>
         <DialogContent aria-describedby={undefined}><DialogTitle>Rename document</DialogTitle>{renaming && <RenameForm doc={renaming} done={() => setRenaming(null)} />}</DialogContent>

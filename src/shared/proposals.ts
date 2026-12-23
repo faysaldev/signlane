@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { formulaProblem } from './calc';
 import type { BrandDto } from './envelopes';
 import { currency, type Currency, paymentTerms, priceItem, recurrence, selection, tiers, type Totals } from './money';
 import { documentName, email, line, optionalEmail, token } from './schemas';
@@ -32,18 +33,46 @@ export function videoOf(url: string): { site: 'youtube' | 'vimeo'; id: string } 
   return v ? { site: 'vimeo', id: v[1]! } : null;
 }
 export const describeVideo = (b: { title: string }, v: Record<string, string>) => `Watch the video${b.title ? `: ${fillVariables(b.title, v)}` : ''}`;
+/** Sites that can be shown inside a proposal, besides videos. Anything else is refused, because a page inside a page can copy yours. */
+export const EMBED_SITES = { calendly: 'Calendly', cal: 'Cal.com', google: 'Google Calendar', hubspot: 'HubSpot', loom: 'Loom', slides: 'Google Slides', figma: 'Figma' } as const;
+export function embedOf(url: string): { site: keyof typeof EMBED_SITES; src: string; meeting: boolean } | null {
+  const u = URL.parse(url);
+  if (!u || u.protocol !== 'https:' || u.username || u.password || u.port) return null;
+  const path = u.pathname.replace(/\/$/, ''), is = (re: RegExp) => re.exec(path);
+  switch (u.hostname.replace(/^www\./, '')) {
+    case 'calendly.com': return is(/^\/[\w-]+(\/[\w-]+){0,2}$/) && { site: 'calendly', src: `https://calendly.com${path}?embed_type=Inline`, meeting: true };
+    case 'cal.com': return is(/^\/[\w.-]+(\/[\w-]+){0,2}$/) && { site: 'cal', src: `https://cal.com${path.replace(/\/embed$/, '')}/embed`, meeting: true };
+    case 'calendar.google.com': { const m = is(/^\/calendar\/(?:u\/\d\/)?appointments\/(?:schedules\/)?([\w-]{20,})$/); return m && { site: 'google', src: `https://calendar.google.com/calendar/appointments/schedules/${m[1]}?gv=true`, meeting: true }; }
+    case 'meetings.hubspot.com': return is(/^\/[\w-]+(\/[\w-]+)?$/) && { site: 'hubspot', src: `https://meetings.hubspot.com${path}?embed=true`, meeting: true };
+    case 'loom.com': { const m = is(/^\/(?:share|embed)\/([0-9a-f]{32})$/); return m && { site: 'loom', src: `https://www.loom.com/embed/${m[1]}`, meeting: false }; }
+    case 'docs.google.com': { const m = is(/^\/presentation\/d\/(e\/)?([\w-]{20,})(?:\/\w+)?$/); return m && { site: 'slides', src: `https://docs.google.com/presentation/d/${m[1] ? `e/${m[2]}/pubembed` : `${m[2]}/embed`}`, meeting: false }; }
+    case 'figma.com': { const m = is(/^\/(design|proto|board|slides|deck)\/([0-9A-Za-z]{10,40})(?:\/[^/]*)?$/); return m && { site: 'figma', src: `https://embed.figma.com/${m[1]}/${m[2]}?embed-host=signlane`, meeting: false }; }
+    default: return null;
+  }
+}
+export const describeEmbed = (b: { url: string; title: string }, v: Record<string, string>) => fillVariables(b.title, v) || (embedOf(b.url)?.meeting ? 'Book a meeting' : `Open in ${EMBED_SITES[embedOf(b.url)?.site ?? 'calendly']}`);
 const block = z.discriminatedUnion('type', [
   textBlock, imageBlock,
   z.strictObject({ id, type: z.literal('video'), url: z.string().trim().max(300).refine((u) => !u || !!videoOf(u), 'Paste a YouTube or Vimeo link'), title: line(200).default('') }),
   z.strictObject({ id, type: z.literal('table'), header: z.boolean().default(true), rows: z.array(z.array(z.string().trim().max(1000)).min(1).max(8)).min(1).max(100).refine((r) => r.every((x) => x.length === r[0]!.length), 'Every row needs the same number of cells') }),
   z.strictObject({ id, type: z.literal('columns'), columns: z.array(z.array(z.discriminatedUnion('type', [textBlock, imageBlock])).max(10)).min(2).max(3) }),
   z.strictObject({ id, type: z.literal('pagebreak') }),
+  z.strictObject({ id, type: z.literal('embed'), url: z.string().trim().max(500).refine((u) => !u || !!embedOf(u), 'We can show Calendly, Cal.com, Google Calendar booking pages, HubSpot meetings, Loom, Google Slides and Figma'), title: line(200).default('') }),
+  z.strictObject({
+    id, type: z.literal('calculator'), title: line(200).default(''),
+    /** Numbers a reader can change. Values are whole hundredths. */
+    inputs: z.array(z.strictObject({ id, label: line(100), value: z.number().int().min(0).max(10_000_000_00), max: z.number().int().min(100).max(10_000_000_00), unit: line(30).default('') })).min(1).max(6),
+    results: z.array(z.strictObject({ label: line(100), formula: z.string().trim().max(200), show: z.enum(['money', 'number', 'percent']) })).min(1).max(4),
+  }).superRefine((b, ctx) => {
+    b.inputs.forEach((x, i) => { if (x.value > x.max) ctx.addIssue({ code: 'custom', message: 'The highest number is below the starting number', path: ['inputs', i, 'max'] }); });
+    b.results.forEach((r, i) => { const wrong = formulaProblem(r.formula, b.inputs.length); if (wrong) ctx.addIssue({ code: 'custom', message: wrong, path: ['results', i, 'formula'] }); });
+  }),
   z.strictObject({ id, type: z.literal('pricing'), title: line(200).default(''), items: z.array(priceItem).max(200), discount: z.number().int().min(0).max(10_000).default(0) }),
 ]);
 export type Block = z.infer<typeof block>;
 export type PricingBlock = Extract<Block, { type: 'pricing' }>;
 export const blocks = z.array(block).max(300, 'Use at most 300 blocks').superRefine((all, ctx) => {
-  const ids = all.flatMap((b) => [b.id, ...(b.type === 'columns' ? b.columns.flat().map((x) => x.id) : b.type === 'pricing' ? b.items.map((x) => x.id) : [])]);
+  const ids = all.flatMap((b) => [b.id, ...(b.type === 'columns' ? b.columns.flat().map((x) => x.id) : b.type === 'pricing' ? b.items.map((x) => x.id) : b.type === 'calculator' ? b.inputs.map((x) => x.id) : [])]);
   if (new Set(ids).size !== ids.length) ctx.addIssue({ code: 'custom', message: 'Two blocks have the same id' });
 });
 export const FONTS = { jakarta: 'Modern', serif: 'Classic' } as const;
@@ -77,7 +106,7 @@ const VARIABLE = /\{\{\s*([a-z][a-z0-9_.]{0,59})\s*\}\}/g;
 export const fillVariables = (text: string, values: Record<string, string>) => text.replace(VARIABLE, (whole, k: string) => (Object.hasOwn(values, k) ? values[k]! : whole));
 function textsOf(c: Pick<ProposalContent, 'blocks' | 'title'>): string[] {
   const walk = (n: TextNode): string[] => [n.text ?? '', ...(n.content ?? []).flatMap(walk)];
-  const one = (b: Block): string[] => (b.type === 'text' ? walk(b.doc as TextNode) : b.type === 'table' ? b.rows.flat() : b.type === 'columns' ? b.columns.flat().flatMap(one) : b.type === 'pricing' ? [b.title, ...b.items.flatMap((i) => [i.name, i.description])] : b.type === 'image' ? [b.alt] : b.type === 'video' ? [b.title] : []);
+  const one = (b: Block): string[] => (b.type === 'text' ? walk(b.doc as TextNode) : b.type === 'table' ? b.rows.flat() : b.type === 'columns' ? b.columns.flat().flatMap(one) : b.type === 'pricing' ? [b.title, ...b.items.flatMap((i) => [i.name, i.description])] : b.type === 'image' ? [b.alt] : b.type === 'video' || b.type === 'embed' ? [b.title] : b.type === 'calculator' ? [b.title, ...b.inputs.map((i) => i.label), ...b.results.map((r) => r.label)] : []);
   return [c.title, ...c.blocks.flatMap(one)];
 }
 /** Variables used in the text that have no value yet. */
@@ -124,7 +153,10 @@ const productFields = z.strictObject({
 export const productBody = productFields;
 export const productsQuery = z.strictObject({ q: z.string().trim().max(200).optional(), currency: currency.optional(), all: z.enum(['0', '1']).default('0') });
 export const ruleBody = z.strictObject({ name: line(100).pipe(z.string().min(1, 'Enter a name')), currency, minValue: z.number().int().min(0).max(1_000_000_000_000).nullable(), minDiscount: z.number().int().min(1).max(10_000).nullable(), approverIds: z.array(z.uuid()).min(1, 'Choose who approves').max(5).refine((a) => new Set(a).size === a.length, 'The same person is listed twice'), active: z.boolean().default(true) }).refine((r) => r.minValue !== null || r.minDiscount !== null, { message: 'Set a value, a discount, or both', path: ['minValue'] });
-export const salesSettingsBody = z.strictObject({ currency, maxDiscount: z.number().int().min(0).max(10_000).nullable(), payText: z.string().trim().max(1000) });
+export const salesSettingsBody = z.strictObject({ currency, maxDiscount: z.number().int().min(0).max(10_000).nullable(), payText: z.string().trim().max(1000), /** Where an accepted proposal becomes an invoice. */ invoiceWith: z.enum(['quickbooks', 'xero']).nullable().optional(), invoiceDays: z.number().int().min(0).max(120).optional() });
+export const invoiceBody = z.strictObject({ provider: z.enum(['quickbooks', 'xero']) });
+export type Accounting = 'quickbooks' | 'xero';
+export interface InvoiceDto { provider: Accounting; status: 'WAITING' | 'DONE' | 'FAILED'; number: string | null; url: string | null; error: string | null }
 export const salesQuery = z.strictObject({ from: z.iso.date(), to: z.iso.date(), currency }).refine((q) => q.to >= q.from && Date.parse(q.to) - Date.parse(q.from) <= 366 * 86_400_000, { message: 'Choose up to one year', path: ['to'] });
 
 const roomName = line(100).pipe(z.string().min(1, 'Enter a name'));
@@ -148,7 +180,7 @@ export interface ProposalListDto { items: ProposalDto[]; total: number; counts: 
 export interface ApprovalDto { id: string; step: number; rule: string; approver: { id: string; name: string }; status: 'WAITING' | 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED'; note: string; decidedAt: string | null; decidedBy: string | null; canDecide: boolean }
 export interface ProposalEventDto { type: string; actor: string; detail: string | null; createdAt: string }
 export interface AcceptanceDto { name: string; email: string; at: string; version: number; totals: Totals; pdf: 'PROCESSING' | 'READY' | 'FAILED' }
-export interface ProposalDetailDto extends ProposalDto { revision: number; content: ProposalContent; assets: Record<string, string>; variables: Record<string, string>; approvals: ApprovalDto[]; events: ProposalEventDto[]; payments: PaymentDto[]; acceptance: AcceptanceDto | null; liveVersion: number | null; endReason: string | null; guests: { id: string; name: string; email: string; role: 'CLIENT' | 'VIEWER'; invitedBy: string }[]; roomId: string | null }
+export interface ProposalDetailDto extends ProposalDto { revision: number; content: ProposalContent; assets: Record<string, string>; variables: Record<string, string>; approvals: ApprovalDto[]; events: ProposalEventDto[]; payments: PaymentDto[]; acceptance: AcceptanceDto | null; invoice: InvoiceDto | null; /** Accounting apps that could make an invoice now. */ canInvoice: Accounting[]; liveVersion: number | null; endReason: string | null; guests: { id: string; name: string; email: string; role: 'CLIENT' | 'VIEWER'; invitedBy: string }[]; roomId: string | null }
 export interface VersionDto { number: number; kind: 'SAVED' | 'SENT'; by: string; createdAt: string; title: string }
 export interface VersionDetailDto extends VersionDto { content: ProposalContent; assets: Record<string, string>; variables: Record<string, string> }
 export interface CommentDto { id: string; parentId: string | null; blockId: string | null; author: string; mine: boolean; client: boolean; internal: boolean; body: string; suggestion: RichText | null; state: 'OPEN' | 'RESOLVED' | 'ACCEPTED' | 'REJECTED'; createdAt: string }
@@ -157,7 +189,7 @@ export interface AnalyticsDto { opens: number; people: number; seconds: number; 
 export interface LibraryItemDto { id: string; name: string; blocks: Block[]; shared: boolean; mine: boolean; updatedAt: string }
 export interface ProductDto { id: string; name: string; sku: string; description: string; unit: string; currency: Currency; price: number; tax: number; every: z.infer<typeof recurrence>; tiers: { from: number; price: number }[]; parts: { productId: string; quantity: number }[]; active: boolean }
 export interface RuleDto { id: string; name: string; currency: Currency; minValue: number | null; minDiscount: number | null; approverIds: string[]; active: boolean }
-export interface SalesSettingsDto { currency: Currency; maxDiscount: number | null; payText: string; stripe: 'OFF' | 'NOT_CONNECTED' | 'UNFINISHED' | 'READY' }
+export interface SalesSettingsDto { currency: Currency; maxDiscount: number | null; payText: string; invoiceWith: Accounting | null; invoiceDays: number; /** Connected accounting apps. */ accounting: Accounting[]; stripe: 'OFF' | 'NOT_CONNECTED' | 'UNFINISHED' | 'READY' }
 export interface ReviewDto { id: string; proposal: ProposalDto; rule: string; askedBy: string; since: string }
 export interface SalesDto { sent: number; viewed: number; won: number; lost: number; open: number; sentValue: number; wonValue: number; closeRate: number | null; daysToClose: number | null; days: { day: string; sent: number; completed: number }[]; people: { userId: string; name: string; sent: number; won: number; lost: number; wonValue: number; closeRate: number | null }[]; otherCurrencies: Currency[] }
 export interface ClientViewDto {

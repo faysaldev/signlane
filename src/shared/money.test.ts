@@ -68,3 +68,31 @@ describe('proposal text', () => {
     for (const bad of ['https://evil.com/watch?v=dQw4w9WgXcQ', 'https://youtube.com.evil.com/embed/dQw4w9WgXcQ', 'http://youtu.be/dQw4w9WgXcQ', 'https://youtu.be/dQw4w9WgXcQ"onload=']) expect(s.videoOf(bad)).toBeNull();
   });
 });
+describe('calculator, embeds and invoice lines', () => {
+  const calc = (formula: string, more: object = {}) => ({ id: id(), type: 'calculator', title: 'Savings', inputs: [{ id: id(), label: 'People', value: 1200, max: 10_000 }, { id: id(), label: 'Hours', value: 250, max: 4000 }], results: [{ label: 'Saved', formula, show: 'money' }], ...more });
+  it('works out formulas, and nothing but formulas', () => {
+    const v = { A: 12, B: 2.5, PRICE: 3000 };
+    expect(s.runFormula('A × b * (52 - 4) ÷ 12', v)).toBe(120); expect(s.runFormula('-(A - 2) + 0.5', v)).toBe(-9.5); expect(s.runFormula('PRICE / (A*B*10)', v)).toBe(10);
+    for (const bad of ['', 'A B', 'A +', '(A', 'A ** 2', 'alert(1)', 'constructor', '__proto__', 'A.x', '1e9', 'A / 0', 'A;B', '('.repeat(200)]) expect(s.runFormula(bad, v)).toBeNull();
+    expect(s.blocks.safeParse([calc('A * B * 40')]).success).toBe(true);
+    for (const bad of ['', 'A * C', 'A *']) expect(s.blocks.safeParse([calc(bad)]).success).toBe(false);
+  });
+  it('says the same in the page and in the PDF', () => {
+    const [b] = s.blocks.parse([calc('A * B * 40 - PRICE')]) as [s.CalculatorBlock], prices = { PRICE: 199.99, MONTHLY: 0, YEARLY: 0 };
+    expect(s.calculate(b, prices, 'EUR')).toEqual([{ label: 'Saved', value: '€1,000.01' }]);
+    expect(s.blockHtml(b, { variables: {}, assets: {}, currency: 'EUR', prices })).toContain('€1,000.01');
+    expect(s.calculate(b, prices, 'EUR', { [b.inputs[0]!.id]: 100 })[0]!.value).toBe('-€99.99');
+  });
+  it('shows only sites we know, with an address we build ourselves', () => {
+    expect(s.embedOf('https://calendly.com/maya/intro?utm=1')?.src).toBe('https://calendly.com/maya/intro?embed_type=Inline');
+    expect(s.embedOf('https://www.loom.com/share/0123456789abcdef0123456789abcdef?sid=x')?.src).toBe('https://www.loom.com/embed/0123456789abcdef0123456789abcdef');
+    expect(s.embedOf('https://docs.google.com/presentation/d/1AbCdEfGhIjKlMnOpQrStUv/edit#slide=1')?.src).toBe('https://docs.google.com/presentation/d/1AbCdEfGhIjKlMnOpQrStUv/embed');
+    for (const bad of ['http://calendly.com/maya', 'https://calendly.com.evil.example/maya', 'https://evil.example/calendly.com', 'https://a:b@calendly.com/maya', 'https://calendly.com:8443/maya', 'https://calendly.com/', 'https://docs.google.com/forms/d/1AbCdEfGhIjKlMnOpQrStUv', 'javascript:alert(1)']) expect(s.embedOf(bad)).toBeNull();
+    expect(s.embedOf('https://calendly.com/maya/%2e%2e/x')?.src).toBe('https://calendly.com/x?embed_type=Inline');
+  });
+  it('makes invoice lines that add up to what was signed', () => {
+    const items = [item({ name: 'Hours', price: 9999, quantity: 350, unit: 'h', discount: 1250, tax: 1900 }), item({ name: 'Care', price: 4999, every: 'month', tax: 1900 }), item({ name: 'Extra', optional: true, on: false, price: 777 })], tables = [{ items, discount: 333 }], picked = s.defaultSelection(tables), t = s.totals(tables, picked), out = s.invoiceLines(tables, picked);
+    expect(out.reduce((a, l) => a + l.amount, 0)).toBe(t.once.total + t.month.total);
+    expect(out.map((l) => l.text)).toEqual(['Hours, 3.5 h (12.5% off, 3.33% off everything)', 'Care, 1, first month (3.33% off everything)', 'Tax 19%']);
+  });
+});

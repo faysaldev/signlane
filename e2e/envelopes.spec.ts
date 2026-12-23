@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { type Browser, type BrowserContextOptions, devices, expect, type Page, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
-import { account, addPeople, drawSignature, pdf, placeFor, signPath, someone, uploadPdf, settled } from './helpers';
+import { account, addPeople, drawSignature, pdf, placeFor, signPath, someone, uploadPdf, settled, sent } from './helpers';
 
 const BASE = { baseURL: process.env.E2E_URL ?? 'http://localhost:3210' };
 const DESKTOP: BrowserContextOptions = { ...BASE, viewport: { width: 1440, height: 900 } };
@@ -55,7 +55,7 @@ test('three people sign in order, on desktop and phone', async ({ browser }) => 
   await expect(page.getByText('2 fields')).toHaveCount(3);
   await page.getByLabel('Message (optional)').fill('Please sign before Friday.\nThank you');
   await shot(page, 'envelope-review'); await check(page, 'review step');
-  await page.getByRole('button', { name: 'Send now' }).click();
+  await page.getByRole('button', { name: 'Send now' }).click(); await sent(page);
   await expect(page.getByText('Waiting for Priya Nair')).toBeVisible();
 
   // First person, on a phone
@@ -139,7 +139,7 @@ test('email code, reassign, correct, decline, copy', async ({ browser }) => {
   await page.getByRole('button', { name: 'Next', exact: true }).click();
   await placeFor(page, 'Priya Nair', ['Signature']);
   await page.getByRole('button', { name: 'Next', exact: true }).click();
-  await page.getByRole('button', { name: 'Send now' }).click();
+  await page.getByRole('button', { name: 'Send now' }).click(); await sent(page);
   await expect(page.getByText('Waiting for Priya Nair and Tom Okafor')).toBeVisible();
 
   const priya = await open(browser, PHONE), path = await signPath(a);
@@ -217,8 +217,8 @@ test('inbox, several documents and scheduling', async ({ browser }) => {
   await page.getByRole('button', { name: 'Schedule' }).click();
   await expect(page.getByText(/Goes out/)).toBeVisible();
   await page.getByRole('button', { name: 'Edit instead' }).click();
-  await page.getByRole('button', { name: 'Review' }).click();
-  await page.getByRole('button', { name: 'Send now' }).click();
+  await page.getByRole('navigation', { name: 'Steps' }).getByRole('button', { name: 'Review' }).click();
+  await page.getByRole('button', { name: 'Send now' }).click(); await sent(page);
   await expect(page.getByText('Waiting for Noah Berg')).toBeVisible();
 
   await me.goto('/inbox');

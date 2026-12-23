@@ -152,7 +152,7 @@ test('AI: nothing changes until a person accepts', async ({ browser }) => {
 
 test('AI drafts a proposal that a person then uses', async ({ browser }) => {
   const page = await open(browser); await account(page); await call(page, 'PATCH', '/admin/settings', { aiEnabled: true });
-  const mark = `Dental website ${randomUUID().slice(0, 8)}`; await set(`ai-text:${mark}`, { data: { title: 'A new website for Bright Dental', sections: [{ heading: 'What we will do', paragraphs: ['We design and build your site.'], bullets: ['Online booking', 'A year of support'] }] } });
+  const mark = `Dental website ${randomUUID().slice(0, 8)}`; await set(`ai-text:${mark}`, { data: { title: 'A new website for Bright Dental', sections: [{ heading: 'What we will do', paragraphs: ['We design and build your site.'], bullets: ['Online booking', 'A year of support'] }], lines: [{ product: 1, quantity: 1, discount: 40, optional: false }] } });
   await page.goto('/proposals'); await page.getByRole('button', { name: 'Draft with AI' }).click(); await box(page).getByLabel('What is it about?').fill(`${mark} with online booking for two locations`); await box(page).getByRole('button', { name: 'Write a draft' }).click();
   await expect(box(page).getByRole('heading', { name: 'A new website for Bright Dental' })).toBeVisible({ timeout: 15_000 }); await shot(page, 'ai-draft'); await check(page, 'AI, draft');
   expect((await call<{ items: object[] }>(page, 'GET', '/proposals')).items).toHaveLength(0);
@@ -187,8 +187,8 @@ test('a link by text message, with a code by text message', async ({ browser }) 
   await page.getByRole('button', { name: 'More options for person 1' }).click(); await page.getByText('Ask for a code by text message').click(); await page.getByLabel('Send the link by').selectOption('SMS'); await page.getByLabel('Language of their emails and page').selectOption('fr');
   await page.getByLabel('Mobile number').fill('12'); await expect(page.getByText('Start with + and the country code')).toBeVisible(); await page.getByLabel('Mobile number').fill(phone);
   await expect(page.getByText('All changes saved')).toBeVisible(); await shot(page, 'person-options', true); await check(page, 'person options');
-  await page.getByRole('button', { name: /^Next|^Continue|Place fields/ }).first().click(); await page.locator('[data-page="1"] canvas').waitFor(); await page.getByRole('button', { name: 'Signature', exact: true }).click();
-  await page.getByRole('button', { name: /^Next|^Continue|Review/ }).first().click(); await expect(page.getByText(/Text message/)).toBeVisible(); await shot(page, 'review-options'); await page.getByRole('button', { name: /^Send/ }).last().click();
+  await page.getByRole('button', { name: 'Next', exact: true }).click(); await page.locator('[data-page="1"] canvas').waitFor(); await page.getByRole('button', { name: 'Signature', exact: true }).click();
+  await page.getByRole('button', { name: 'Next', exact: true }).click(); await expect(page.getByText(/Text message/)).toBeVisible(); await shot(page, 'review-options'); await page.getByRole('button', { name: /^Send/ }).last().click();
   const digits = encodeURIComponent(phone); let text = ''; await expect.poll(async () => (text = new URLSearchParams((await heard(digits)).at(-1)?.body ?? '').get('Body') ?? ''), { timeout: 15_000 }).toMatch(/\/sign\//);
   const p = await open(browser, PHONE); await p.goto(/https?:\/\/\S+/.exec(text)![0]); await expect(p.locator('html')).toHaveAttribute('lang', 'fr'); await expect(p.getByText(phone.slice(-4))).toBeVisible(); await check(p, 'text code'); await shot(p, 'text-code');
   await p.getByRole('button', { name: /code/i }).first().click(); let code = ''; await expect.poll(async () => (code = /(?<![\w-])\d{6}(?![\w-])/.exec(new URLSearchParams((await heard(digits)).at(-1)!.body).get('Body')!)?.[0] ?? ''), { timeout: 15_000 }).toMatch(/^\d{6}$/);
@@ -196,7 +196,7 @@ test('a link by text message, with a code by text message', async ({ browser }) 
 });
 
 test('security: domain, single sign on, directory, and the two factor rule', async ({ browser }) => {
-  const page = await open(browser), email = await account(page); await page.goto('/settings/security'); await expect(page.getByText('is not in your plan')).toBeVisible(); await check(page, 'security, Business');
+  const page = await open(browser), email = await account(page); await page.goto('/settings/security'); await expect(page.getByText(/(is|are) not in your plan/)).toBeVisible(); await check(page, 'security, Business');
   enterprise(email); const domain = `t-${randomUUID().slice(0, 8)}.example`; await page.reload();
   await page.getByRole('button', { name: 'Add domain' }).click(); await box(page).getByLabel('Domain', { exact: true }).fill(domain); await check(page, 'add domain'); await box(page).getByRole('button', { name: 'Add domain' }).click();
   await expect(page.getByText('Waiting for records')).toBeVisible(); await page.getByRole('button', { name: `Check records of ${domain}` }).click(); await expect(page.getByRole('listitem').filter({ hasText: /record|found/i }).first()).toBeVisible();

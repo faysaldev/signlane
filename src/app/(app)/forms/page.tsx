@@ -27,7 +27,7 @@ export default function FormsPage() {
           <li key={f.id} style={nth(i)} className="stagger animate-enter space-y-4 rounded-card border bg-tile p-5">
             <div className="flex items-start justify-between gap-3"><div className="min-w-0"><h2 className="truncate text-lg">{f.title}</h2><p className="truncate text-sm text-muted-foreground">{f.templateTitle} · {f.maxUses ? `${f.uses} of ${f.maxUses} used` : `${plural(f.uses, 'person', 'people')} so far`}</p></div>
               <Switch checked={f.active} aria-label={`${f.title} is open`} onChange={async (e) => { try { await api(`/forms/${f.id}`, json({ active: e.target.checked }, 'PATCH')); await mutate(); } catch (x) { toast.error(errorMessage(x)); } }}>{f.active ? 'Open' : 'Closed'}</Switch></div>
-            <p className="truncate rounded-xl bg-white px-3 py-2 font-mono text-xs">/f/{f.slug}</p>
+            <p className="truncate rounded-xl bg-panel px-3 py-2 font-mono text-xs">/f/{f.slug}</p>
             <div className="flex flex-wrap gap-2"><Button size="sm" onClick={() => void copyText(link(f), 'Link copied.')} aria-label={`Copy link of ${f.title}`}><CopyIcon />Copy link</Button><Button size="sm" variant="outline" asChild><a href={`/f/${f.slug}`} target="_blank" rel="noopener"><ArrowSquareOutIcon />Open</a></Button><Button size="sm" variant="ghost" onClick={() => setRemoving(f)} aria-label={`Delete ${f.title}`}><TrashIcon />Delete</Button></div>
           </li>))}</ul>}
       <Dialog open={adding} onOpenChange={setAdding}><DialogContent><DialogTitle>New form</DialogTitle><DialogDescription>Visitors enter their name and email, and get a private link to sign.</DialogDescription><NewForm done={async () => { await mutate(); setAdding(false); }} /></DialogContent></Dialog>

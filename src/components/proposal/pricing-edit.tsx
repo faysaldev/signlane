@@ -19,7 +19,7 @@ export function PricingEdit({ block: b, currency, onChange }: { block: PricingBl
   const [open, setOpen] = useState<string | null>(null), [picking, setPicking] = useState(false), t = safe(b), net = new Map(t?.lines.map((l) => [l.id, l.net]));
   const set = (id: string, p: Partial<PriceItem>) => onChange({ ...b, items: b.items.map((i) => (i.id === id ? { ...i, ...p } : i)) });
   const move = (at: number, by: number) => { const items = [...b.items], [x] = items.splice(at, 1); items.splice(at + by, 0, x!); onChange({ ...b, items }); };
-  const cell = 'space-y-1 text-xs text-[#50504b]';
+  const cell = 'space-y-1 text-xs text-menu';
   return (
     <div className="space-y-3" style={{ fontFamily: 'var(--font-jakarta)', fontSize: 14 }}>
       <input aria-label="Title of the price table" placeholder="Title" value={b.title} maxLength={200} onChange={(e) => onChange({ ...b, title: e.target.value })} className="w-full rounded-lg bg-transparent py-1 text-xl outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50" />

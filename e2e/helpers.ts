@@ -68,15 +68,20 @@ export async function addPeople(page: Page, people: { name: string; email: strin
 }
 /** Places fields for a person by clicking the palette. */
 export async function placeFor(page: Page, name: string, types: string[]) {
-  await page.getByRole('radio', { name }).click();
+  await page.getByRole('radio', { name, exact: true }).click();
   for (const t of types) await page.getByRole('button', { name: t, exact: true }).click();
 }
 /** The newest link of one kind sent to an address, such as a proposal ("p") or a deal room ("r"). */
-export async function guestPath(to: string, kind: 'p' | 'r', not = ''): Promise<string> {
+export async function guestPath(to: string, kind: 'p' | 'r' | 'n', not = ''): Promise<string> {
   for (let i = 0; i < 150; i++) {
     const { messages } = (await (await fetch(`http://localhost:8026/api/v1/search?query=${encodeURIComponent(`to:"${to}"`)}`)).json()) as { messages: { ID: string }[] };
     for (const m of messages) { const hit = new RegExp(`/${kind}/[\\w-]{36}#token=[\\w-]+`).exec((await (await fetch(`http://localhost:8026/api/v1/message/${m.ID}`)).json()).Text)?.[0]; if (hit && hit !== not) return hit; }
     await new Promise((r) => setTimeout(r, 100));
   }
   throw new Error(`No link for ${to}`);
+}
+/** An envelope can be taken back for a few seconds. This waits until it really went out. */
+export async function sent(page: Page) {
+  const bar = page.getByText('Sending your envelope');
+  await expect(bar).toBeVisible(); await expect(bar).toBeHidden({ timeout: 25_000 });
 }

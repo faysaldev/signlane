@@ -12,3 +12,6 @@ export * from './proposals';
 export * from './proposal-html';
 export * from './i18n';
 export * from './platform';
+export * from './calc';
+export * from './negotiation';
+export * from './everywhere';

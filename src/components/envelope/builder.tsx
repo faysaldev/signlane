@@ -9,6 +9,7 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import useSWR from 'swr';
 import { pendingSaves } from '@/components/editor/use-fields';
+import { HelpButton } from '@/components/app/help';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { api, errorMessage, json } from '@/lib/api';
@@ -61,8 +62,9 @@ export function Builder({ env, onChange }: { env: EnvelopeDetailDto; onChange: (
         {!embedded && <Link href={home} aria-label={template ? 'Back to templates' : 'Back to agreements'} className="rounded-lg p-2 hover:bg-segment"><ArrowLeftIcon size={18} /></Link>}
         <div className="min-w-0 flex-1"><h1 className="truncate text-base">{d.draft.title || 'Untitled'}</h1><p role="status" className={cn('truncate text-xs', d.problem ? 'text-destructive' : 'text-muted-foreground')}>{step === 'Fields' && !d.problem ? plural(env.documents.length, 'document') : d.saveText}</p></div>
         <nav aria-label="Steps" className="order-last flex w-full justify-center rounded-xl bg-segment p-1 md:order-none md:w-auto">
-          {steps.map((s, i) => <button key={s} aria-current={s === step ? 'step' : undefined} onClick={() => void go(s)} className={cn('flex h-8 flex-1 items-center justify-center gap-2 rounded-lg px-3 text-sm transition-[background-color,box-shadow] duration-200 md:flex-none', s === step ? 'bg-white shadow-soft' : 'text-menu hover:text-foreground')}><span className={cn('flex size-5 items-center justify-center rounded-full text-xs', i < at ? 'bg-primary text-primary-foreground' : 'bg-well')}>{i < at ? <CheckIcon size={11} weight="bold" /> : i + 1}</span>{label(s)}</button>)}
+          {steps.map((s, i) => <button key={s} aria-current={s === step ? 'step' : undefined} onClick={() => void go(s)} className={cn('flex h-8 flex-1 items-center justify-center gap-2 rounded-lg px-3 text-sm transition-[background-color,box-shadow] duration-200 md:flex-none', s === step ? 'bg-raised shadow-soft' : 'text-menu hover:text-foreground')}><span className={cn('flex size-5 items-center justify-center rounded-full text-xs', i < at ? 'bg-primary text-primary-foreground' : 'bg-well')}>{i < at ? <CheckIcon size={11} weight="bold" /> : i + 1}</span>{label(s)}</button>)}
         </nav>
+        {!embedded && <HelpButton className="shrink-0 rounded-lg p-2 hover:bg-segment" />}
         {!embedded && <DropdownMenu>
           <DropdownMenuTrigger aria-label="More actions" className="rounded-lg p-2 hover:bg-segment"><DotsThreeIcon size={20} weight="bold" /></DropdownMenuTrigger>
           <DropdownMenuContent align="end">{!template && <DropdownMenuItem onSelect={() => { void d.flush().then(() => setSaving(true), (e) => toast.error(errorMessage(e))); }}><StackIcon />Save as a template</DropdownMenuItem>}<DropdownMenuItem variant="destructive" onSelect={async () => { try { await api(`/envelopes/${env.id}`, json({}, 'DELETE')); void refreshEnvelopes(); toast(`${template ? 'Template' : 'Draft'} deleted. Its documents are in My files.`); router.replace(home); } catch (e) { toast.error(errorMessage(e)); } }}><TrashIcon />{template ? 'Delete template' : 'Delete draft'}</DropdownMenuItem></DropdownMenuContent>
@@ -70,7 +72,7 @@ export function Builder({ env, onChange }: { env: EnvelopeDetailDto; onChange: (
         {step !== 'Review' ? <Button disabled={busy} onClick={() => void go(steps[at + 1]!)}>Next</Button> : embedded ? template && <Button onClick={() => void d.flush().then(() => { tell(embedded, 'saved', env.id); toast('Saved.'); }, (e) => toast.error(errorMessage(e)))}>Done</Button> : template && <Button disabled={!!starting} onClick={() => void d.flush().then(() => use(env.id), (e) => toast.error(errorMessage(e)))}>{starting ? 'One moment' : 'Use template'}</Button>}
         <SaveTemplateDialog env={saving ? env : null} onClose={() => setSaving(false)} />
       </div>
-      {d.problem?.conflict && <div role="alert" className="flex items-center justify-center gap-4 bg-[#FDF1F0] px-4 py-2 text-sm text-destructive">{d.problem.message}<Button size="sm" variant="outline" onClick={() => window.location.reload()}>Reload</Button></div>}
+      {d.problem?.conflict && <div role="alert" className="flex items-center justify-center gap-4 bg-danger-soft px-4 py-2 text-sm text-destructive">{d.problem.message}<Button size="sm" variant="outline" onClick={() => window.location.reload()}>Reload</Button></div>}
       {step === 'Fields' ? <FieldsStep env={env} signers={signers.map((r) => ({ id: r.id, step: r.step, name: r.groupName ?? displayName(r), color: personColor(r.position) }))} />
         : <div key={step} className="min-h-0 flex-1 overflow-y-auto px-4 py-8 sm:px-8"><div className="mx-auto max-w-3xl animate-enter">{step === 'People' ? <PeopleStep env={env} d={d} strict={strict} onChange={onChange} /> : <ReviewStep env={env} d={d} onChange={onChange} go={go} busy={busy} />}</div></div>}
     </div>
@@ -84,7 +86,7 @@ function FieldsStep({ env, signers }: { env: EnvelopeDetailDto; signers: { id: s
   if (error && !doc) return <div className="flex flex-1 flex-col items-center justify-center gap-4"><p>{errorMessage(error)}</p><Button variant="outline" onClick={() => void mutate()}>Try again</Button></div>;
   if (!doc) return <div className="flex-1 animate-pulse bg-tile" aria-label="Loading" />;
   const bar = env.documents.length > 1
-    ? <select aria-label="Document" value={current.id} onChange={(e) => setCurrent(visit(e.target.value))} className="-ml-2 h-8 max-w-full rounded-lg border-0 bg-white px-1 text-sm font-medium">{env.documents.map((x, i) => <option key={x.id} value={x.id}>{i + 1}. {x.name}</option>)}</select>
+    ? <select aria-label="Document" value={current.id} onChange={(e) => setCurrent(visit(e.target.value))} className="-ml-2 h-8 max-w-full rounded-lg border-0 bg-panel px-1 text-sm font-medium">{env.documents.map((x, i) => <option key={x.id} value={x.id}>{i + 1}. {x.name}</option>)}</select>
     : null;
   return <div className="min-h-0 flex-1"><Editor key={current.key} doc={doc} reload={() => mutate()} assign={{ path: `/envelopes/${env.id}/documents/${doc.id}/fields`, people: signers, bar, template: env.status === 'TEMPLATE' }} /></div>;
 }

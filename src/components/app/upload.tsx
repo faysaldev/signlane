@@ -67,7 +67,7 @@ export function UploadProvider({ children }: { children: ReactNode }) {
       <input ref={input} type="file" accept={`application/pdf,${ACCEPT}`} className="hidden" aria-label="Choose a file" onChange={(e) => { void start([...(e.target.files ?? [])], once.current ?? target.current); e.target.value = ''; }} />
       {(dragging || active) && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-frame/85 p-4 backdrop-blur-sm" role="status">
-          <div className="flex w-full max-w-sm animate-enter flex-col items-center gap-5 rounded-panel bg-white p-10 text-center shadow-lift">
+          <div className="flex w-full max-w-sm animate-enter flex-col items-center gap-5 rounded-panel bg-raised p-10 text-center shadow-lift">
             <Folder tone="blue" papers={<div className="transition-transform duration-500 ease-enter" style={{ transform: `translateY(${active ? -14 + active.progress * 30 : -22}px)` }}><Paper className="left-14 w-24" /></div>} />
             <p className="max-w-full truncate text-lg font-medium">{active ? active.name : 'Drop your file here'}</p>
             {active && <div className="h-1.5 w-full overflow-hidden rounded-full bg-segment"><div className="h-full origin-left bg-primary transition-transform duration-200" style={{ transform: `scaleX(${active.progress})` }} /></div>}

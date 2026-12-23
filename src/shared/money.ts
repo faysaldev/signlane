@@ -73,6 +73,20 @@ export function totals(tables: PriceTable[], picked: Selection = defaultSelectio
   if ([t.once, t.month, t.year].some((s) => s.total > MAX_AMOUNT || s.subtotal > MAX_AMOUNT)) throw new RangeError('The total is too high.');
   return t;
 }
+export interface InvoiceLine { text: string; amount: number }
+/** What was agreed, as lines for an invoice. They add up to exactly the totals that were signed. A repeating price counts once, for its first period. */
+export function invoiceLines(tables: PriceTable[], picked: Selection): InvoiceLine[] {
+  const by = new Map(totals(tables, picked).lines.map((l) => [l.id, l])), out: InvoiceLine[] = [], tax = new Map<number, number>();
+  for (const table of tables) for (const i of table.items) {
+    const l = by.get(i.id)!;
+    if (!l.on) continue;
+    const off = [i.discount && `${percent(i.discount)} off`, table.discount && `${percent(table.discount)} off everything`].filter(Boolean).join(', ');
+    out.push({ text: `${i.name}, ${qty(l.quantity)}${i.unit ? ` ${i.unit}` : ''}${i.every === 'once' ? '' : `, first ${i.every}`}${off ? ` (${off})` : ''}`, amount: l.net - share(l.net, table.discount, 10_000) });
+    if (l.tax) tax.set(i.tax, (tax.get(i.tax) ?? 0) + l.tax);
+  }
+  for (const [rate, amount] of tax) out.push({ text: `Tax ${percent(rate)}`, amount });
+  return out;
+}
 /** Says what is wrong with a client's choices, or null. */
 export function selectionProblem(tables: PriceTable[], picked: Selection): string | null {
   const items = tables.flatMap((t) => t.items), known = new Set(items.map((i) => i.id));

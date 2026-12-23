@@ -53,7 +53,9 @@ export const DEFAULT_PLANS: Record<PlanName, PlanLimits> = {
   ENTERPRISE: { ...standard, bulk: true, webForms: true, attachments: true, routing: true, proposals: true, cpq: true, api: true, sms: true, enterprise: true, ai: 1000, users: null, documents: null, templates: null },
 };
 export const PLAN_TITLES: Record<PlanName, string> = { FREE: 'Free', PERSONAL: 'Personal', STANDARD: 'Standard', BUSINESS: 'Business', ENTERPRISE: 'Enterprise' };
-export const FEATURE_TEXT: Record<Feature, string> = { reminders: 'Automatic reminders', teams: 'Team members and roles', branding: 'Your logo and colours', inPerson: 'In-person signing', bulk: 'Bulk send', webForms: 'Public forms', attachments: 'File attachments from signers', routing: 'Signing groups, conditions and delays', proposals: 'Proposals, quotes and payments', cpq: 'Bundles, volume prices and discount limits', api: 'API, webhooks, automations and connected apps', sms: 'Text messages and WhatsApp', enterprise: 'Single sign on, retention rules and own domains' };
+export const FEATURE_TEXT: Record<Feature, string> = { reminders: 'Automatic reminders', teams: 'Team members and roles', branding: 'Your logo and colours', inPerson: 'In-person signing', bulk: 'Bulk send', webForms: 'Public forms', attachments: 'File attachments from signers', routing: 'Signing groups, conditions and delays', proposals: 'Proposals, quotes and payments', cpq: 'Bundles, volume prices and discount limits', api: 'API, webhooks, automations and connected apps', sms: 'Text messages, WhatsApp, ID checks and notaries', enterprise: 'Single sign on, retention rules and own domains' };
+/** For a sentence that starts with one of the texts above. */
+export const featureVerb = (f: Feature) => (f === 'bulk' || f === 'inPerson' ? 'is' : 'are');
 export const TRIAL_DAYS = 14;
 export const paidPlan = z.enum(['PERSONAL', 'STANDARD', 'BUSINESS']);
 export type PaidPlan = z.infer<typeof paidPlan>;
@@ -67,7 +69,7 @@ export const transferBody = z.strictObject({ userId: z.uuid(), password: z.strin
 export const inviteTokenBody = z.strictObject({ token });
 export const switchBody = z.strictObject({ workspaceId: z.uuid() });
 export const workspaceBody = z.strictObject({ name: line(80).pipe(z.string().min(1, 'Enter a name')) });
-export const delegationBody = z.strictObject({ name: line(80).pipe(z.string().min(1, 'Enter a name')), email, from: z.iso.date(), until: z.iso.date() }).refine((d) => d.until >= d.from, { message: 'The last day is before the first', path: ['until'] });
+export const delegationBody = z.strictObject({ name: line(80).pipe(z.string().min(1, 'Enter a name')), email, from: z.iso.date(), until: z.iso.date(), /** getTimezoneOffset() of the browser, so days start at their own midnight. */ zone: z.number().int().min(-840).max(720).default(0) }).refine((d) => d.until >= d.from, { message: 'The last day is before the first', path: ['until'] });
 
 export const folderKind = z.enum(['DOCUMENT', 'TEMPLATE']);
 export type FolderKind = z.infer<typeof folderKind>;
@@ -130,8 +132,8 @@ export interface BillingDto { connected: boolean; plan: PlanDto; hasSubscription
 export interface SearchDto { documents: { id: string; name: string; snippet: string | null; envelopeId: string | null }[]; envelopes: { id: string; title: string; status: EnvelopeDto['status'] }[]; contacts: ContactDto[] }
 
 /** The columns a bulk file needs for a template: name and email per role, then any field with a name. */
-export function bulkColumns(people: { id: string; name: string; email: string; roleName: string; groupId: string | null; inPerson: boolean }[], labels: string[]): { header: string; use: { person: string; part: 'name' | 'email' } | { label: string } }[] {
-  const open = people.filter((p) => !p.groupId && (!p.name || !p.email));
+export function bulkColumns(people: { id: string; name: string; email: string; roleName: string; groupId: string | null; inPerson: boolean; witnessForId?: string | null }[], labels: string[]): { header: string; use: { person: string; part: 'name' | 'email' } | { label: string } }[] {
+  const open = people.filter((p) => !p.witnessForId && !p.groupId && (!p.name || !p.email));
   const one = open.length === 1;
   return [
     ...open.flatMap((p) => (['name', 'email'] as const).map((part) => ({ header: one ? (part === 'name' ? 'Name' : 'Email') : `${displayName(p)} ${part}`, use: { person: p.id, part } }))),

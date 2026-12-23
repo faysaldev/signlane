@@ -28,5 +28,5 @@ export function EmbedEditor({ id, origin }: { id: string; origin: string }) {
   if (failed) { const gone = error instanceof ApiError && [401, 403, 404].includes(error.status); return <Card art={<Folder tone="blue" />} title={gone ? 'This link no longer works' : 'We could not open this'}><p>{gone ? 'Go back and open it again.' : errorMessage(error)}</p>{!gone && <Button onClick={() => void mutate()}>Try again</Button>}</Card>; }
   if (!env) return <main id="main" className="h-dvh animate-pulse bg-tile" aria-label="Loading" />;
   if (status !== 'DRAFT' && status !== 'TEMPLATE') return <Card art={<Folder tone="teal" />} title={status === 'SCHEDULED' ? 'Scheduled' : sent ? 'Sent' : 'This can no longer be changed'}><p>{sent ? `${env.title} is on its way.` : env.title}</p></Card>;
-  return <EmbedProvider value={origin}><UploadProvider><main id="main" className="h-dvh bg-white"><Builder env={env} onChange={onChange} /></main></UploadProvider></EmbedProvider>;
+  return <EmbedProvider value={origin}><UploadProvider><main id="main" className="h-dvh bg-panel"><Builder env={env} onChange={onChange} /></main></UploadProvider></EmbedProvider>;
 }

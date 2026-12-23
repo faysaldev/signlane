@@ -8,10 +8,10 @@ const TONES = {
 } as const;
 
 /** Folder with papers standing in it. Papers rise when a parent with class "group" is hovered. */
-export function Folder({ tone, children, papers, className }: { tone: keyof typeof TONES; children?: ReactNode; papers?: ReactNode; className?: string }) {
+export function Folder({ tone, children, papers, className, small }: { tone: keyof typeof TONES; children?: ReactNode; papers?: ReactNode; className?: string; /** Two thirds of the size on a phone. */ small?: boolean }) {
   const id = useId(), t = TONES[tone];
   return (
-    <div className={cn('relative h-36 w-48', className)} aria-hidden>
+    <div className={cn('relative h-36 w-48', small && 'max-sm:-mx-8 max-sm:-mb-12 max-sm:origin-top max-sm:scale-[.67]', className)} aria-hidden>
       <svg viewBox="0 0 192 144" className="absolute inset-0 size-full"><path d="M8 34a10 10 0 0 1 10-10h40c5 0 7 3 10 6l4 4h102a10 10 0 0 1 10 10v80H8Z" fill={t.back} /></svg>
       <div className="absolute inset-x-0 top-0 h-24 transition-transform duration-500 ease-enter group-hover:-translate-y-2 group-focus-visible:-translate-y-2 motion-reduce:transform-none">{papers ?? <><Paper className="left-8 -rotate-6" /><Paper className="right-8 top-3 rotate-6" /></>}</div>
       <svg viewBox="0 0 192 144" className="absolute inset-0 size-full overflow-visible" style={{ filter: `drop-shadow(0 12px 14px ${t.shadow})` }}>

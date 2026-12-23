@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 
 const area = 'w-full rounded-lg border border-input px-3 py-2 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50';
-const pick = 'h-10 w-full rounded-lg border bg-white px-2 text-sm';
+const pick = 'h-10 w-full rounded-lg border bg-panel px-2 text-sm';
 const nameOf = (f: FieldInput) => f.label || fieldName(f.type);
 const lines = (s: string) => [...new Set(s.split('\n').map((x) => x.trim().slice(0, 200)).filter(Boolean))].slice(0, 100);
 

@@ -2,7 +2,7 @@ import { type NextRequest, NextResponse } from 'next/server';
 
 const API = process.env.API_ORIGIN!, POLICY = process.env.CONTENT_POLICY!;
 /** What people reach on a team's own domain. Everything else belongs to the main address. */
-const GUEST = /^\/(sign|embed|p|r|f|verify|privacy|terms)(\/|$)/;
+const GUEST = /^\/(sign|embed|p|r|n|f|verify|privacy|terms|offline)(\/|$)/;
 const known = new Map<string, { team: boolean; until: number }>();
 async function isTeamSite(host: string): Promise<boolean> {
   const hit = known.get(host);

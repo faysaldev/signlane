@@ -28,6 +28,24 @@ export const codeBody = z.strictObject({ code });
 export const disableTwoFactorBody = z.strictObject({ password: z.string().min(1).max(200), code });
 export const updateMeBody = z.strictObject({ name: z.string().trim().min(1, 'Enter your name').max(80) });
 
+export const COLOUR_MODES = ['light', 'dark', 'system'] as const;
+/** What a person set up for themselves. It follows them to every device. */
+const prefsShape = z.strictObject({
+  theme: z.enum(COLOUR_MODES),
+  /** Menu entries kept at the top. */
+  pins: z.array(z.string().regex(/^\/[a-z]{1,30}$/)).max(12),
+  /** Templates kept at the top. */
+  favourites: z.array(z.uuid()).max(100),
+  /** The list of first steps was put away. */
+  startHidden: z.boolean(),
+  /** Keys without Ctrl, such as "?". Some people press them by accident or use speech input. */
+  shortcuts: z.boolean(),
+});
+export type Prefs = z.infer<typeof prefsShape>;
+export const DEFAULT_PREFS: Prefs = { theme: 'light', pins: [], favourites: [], startHidden: false, shortcuts: true };
+export const updatePrefsBody = prefsShape.partial();
+export interface StartDto { signature: boolean; document: boolean; sent: boolean; template: boolean; team: boolean }
+
 export const documentStatus = z.enum(['DRAFT', 'PROCESSING', 'COMPLETED', 'FAILED']);
 export type DocumentStatus = z.infer<typeof documentStatus>;
 export const documentName = z.string().trim().min(1, 'Enter a name').max(200);
@@ -46,6 +64,14 @@ export const tags = z.array(line(40).pipe(z.string().min(1))).max(20).transform(
 export const updateDocumentBody = z.strictObject({ name: documentName.optional(), folderId: z.uuid().nullable().optional(), tags: tags.optional() });
 /** Builds a new document from pages of existing ones: merge, reorder, turn or leave out pages. */
 export const arrangeBody = z.strictObject({ name: documentName, pages: z.array(z.strictObject({ documentId: z.uuid(), page: z.number().int().min(1).max(MAX_PAGES), rotate: z.union([z.literal(0), z.literal(90), z.literal(180), z.literal(270)]).default(0) })).min(1, 'Keep at least one page').max(MAX_PAGES) });
+const manyDocuments = (max: number) => z.array(z.uuid()).min(1, 'Choose at least one document').max(max, `Choose at most ${max} documents`).transform((x) => [...new Set(x)]);
+export const batchBody = z.discriminatedUnion('action', [
+  z.strictObject({ action: z.literal('organise'), ids: manyDocuments(100), folderId: z.uuid().nullable().optional(), addTags: tags.optional() }),
+  z.strictObject({ action: z.literal('delete'), ids: manyDocuments(100) }),
+]);
+export const zipBody = z.strictObject({ ids: manyDocuments(50) });
+/** What could not be done, and why, so nobody has to guess. */
+export interface BatchDto { done: number; skipped: { name: string; reason: string }[] }
 export const fileQuery = z.strictObject({ kind: z.enum(['original', 'final']), download: z.enum(['0', '1']).default('0') });
 
 export const fieldType = z.enum(['SIGNATURE', 'INITIALS', 'DATE', 'TEXT', 'CHECKBOX', 'DROPDOWN', 'RADIO', 'NUMBER', 'FORMULA', 'ATTACHMENT', 'STAMP', 'DRAWING']);
@@ -135,6 +161,7 @@ export interface UserDto {
   workspace: { id: string; name: string; role: Role; can: Permission[]; plan: PlanDto };
   workspaces: { id: string; name: string; role: Role }[];
   delegation: { name: string; email: string; from: string; until: string } | null;
+  prefs: Prefs;
 }
 export interface DocumentDto {
   id: string; name: string; status: DocumentStatus; pageCount: number; sizeBytes: number;

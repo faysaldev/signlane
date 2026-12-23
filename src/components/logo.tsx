@@ -7,5 +7,6 @@ export function LogoMark({ className }: { className?: string }) {
 }
 
 export function Logo({ className }: { className?: string }) {
-  return <img src="/brand/signlane.svg" width={165} height={32} alt={APP_NAME} className={cn('h-8 w-auto max-w-full object-contain', className)} />;
+  const shape = cn('h-8 w-auto max-w-full object-contain', className);
+  return <><img src="/brand/signlane.svg" width={165} height={32} alt={APP_NAME} className={cn(shape, 'dark:hidden')} /><img src="/brand/signlane-dark.svg" width={165} height={32} alt={APP_NAME} loading="lazy" className={cn(shape, 'hidden dark:block')} /></>;
 }

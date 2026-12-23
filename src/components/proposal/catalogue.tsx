@@ -1,6 +1,7 @@
 'use client';
-import { type Block, CURRENCIES, type Currency, type LibraryItemDto, libraryBody, money, percent, type ProductDto, productBody, qty, type RuleDto, ruleBody, type SalesSettingsDto, salesSettingsBody } from '@/shared';
+import { type Block, CURRENCIES, type Currency, type LibraryItemDto, libraryBody, money, percent, PROVIDERS, type Accounting, type ProductDto, productBody, qty, type RuleDto, ruleBody, type SalesSettingsDto, salesSettingsBody } from '@/shared';
 import { PencilSimpleIcon, PlusIcon, TrashIcon, UsersIcon } from '@phosphor-icons/react';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { type FormEvent, type ReactNode, useDeferredValue, useEffect, useState } from 'react';
 import { toast } from 'sonner';
@@ -17,7 +18,7 @@ import { api, errorMessage, json } from '@/lib/api';
 import { timeAgo } from '@/lib/format';
 import { useSales, useTeam } from '@/lib/hooks';
 import { BLOCK_NAME } from './blocks';
-import { HundredthsInput, inputClass, MoneyInput } from './inputs';
+import { HundredthsInput, inputClass, MoneyInput, WholeInput } from './inputs';
 
 const icon = 'rounded-lg p-2.5 text-menu hover:bg-well', reload = (start: string) => refresh((k) => typeof k === 'string' && k.startsWith(start));
 const F = ({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) => <div className="space-y-2"><Label>{label}</Label>{children}{hint && <p className="text-sm text-muted-foreground">{hint}</p>}</div>;
@@ -89,15 +90,16 @@ function Settings({ may }: { may: boolean }) {
   return <div className="grid items-start gap-6 lg:grid-cols-2"><SettingsForm key={JSON.stringify(data)} s={data} may={may} saved={(x) => void mutate(x, { revalidate: false })} /><Stripe s={data} may={billing} /></div>;
 }
 function SettingsForm({ s, may, saved }: { s: SalesSettingsDto; may: boolean; saved: (s: SalesSettingsDto) => void }) {
-  const cpq = useFeature('cpq'), [limit, setLimit] = useState<number | null>(s.maxDiscount), [on, setOn] = useState(s.maxDiscount !== null);
-  const f = useZodForm(salesSettingsBody, async (b) => { const x = await api<SalesSettingsDto>('/sales/settings', json(b, 'PUT')); toast('Saved.'); saved(x); }, () => ({ maxDiscount: on ? limit : null }));
+  const cpq = useFeature('cpq'), [limit, setLimit] = useState<number | null>(s.maxDiscount), [on, setOn] = useState(s.maxDiscount !== null), [days, setDays] = useState(s.invoiceDays), [books, setBooks] = useState<Accounting | ''>(s.invoiceWith ?? '');
+  const f = useZodForm(salesSettingsBody, async (b) => { const x = await api<SalesSettingsDto>('/sales/settings', json(b, 'PUT')); toast('Saved.'); saved(x); }, () => ({ maxDiscount: on ? limit : null, invoiceWith: books || null, invoiceDays: days }));
   return <section className={box}><h2 className="text-xl">Selling</h2><form onSubmit={f.onSubmit} noValidate><fieldset disabled={!may} className="space-y-5"><FormProblem>{f.problem?.message}</FormProblem><SelectField label="Usual currency" name="currency" defaultValue={s.currency}>{Object.keys(CURRENCIES).map((c) => <option key={c}>{c}</option>)}</SelectField>
     <F label="Payment instructions" hint="Shown to clients after they accept, for example your bank details."><textarea name="payText" aria-label="Payment instructions" rows={4} maxLength={1000} defaultValue={s.payText} className={`${inputClass} h-auto py-2`} /></F>
     {cpq ? <div className="space-y-3"><Switch checked={on} onChange={(e) => { setOn(e.target.checked); if (limit === null) setLimit(2000); }}>Never allow a discount above a limit</Switch>{on && <F label="Highest discount in %" hint="Nobody can send a proposal above it, not even with approval."><HundredthsInput aria-label="Highest discount in %" className="h-11" max={10_000} value={limit} onValue={setLimit} /></F>}</div> : <p className="text-sm text-muted-foreground">A fixed discount limit is part of the Enterprise plan. Approval rules work on yours.</p>}
+    {s.accounting.length || s.invoiceWith ? <div className="grid gap-4 sm:grid-cols-2"><SelectField label="Invoice for accepted proposals" value={books} onChange={(e) => setBooks(e.target.value as typeof books)}><option value="">Only when I ask for it</option>{s.accounting.map((a) => <option key={a} value={a}>In {PROVIDERS[a].name}</option>)}</SelectField><F label="Days until it is due"><WholeInput aria-label="Days until it is due" className="h-11" max={120} value={days} onValue={setDays} /></F></div> : <p className="text-sm text-muted-foreground">Connect QuickBooks or Xero under <Link href="/integrations" className="underline underline-offset-4">Connected apps</Link> to turn accepted proposals into invoices.</p>}
     {may ? <SubmitButton busy={f.busy}>Save</SubmitButton> : <p className="text-sm text-muted-foreground">An owner or admin can change this.</p>}</fieldset></form></section>;
 }
 const PAYTEXT: Record<SalesSettingsDto['stripe'], [string, string]> = { OFF: ['Not available', 'Online payments are not switched on for this installation yet. Clients see your payment instructions instead.'], NOT_CONNECTED: ['Not connected', 'Connect a Stripe account. Clients pay by card, and the money goes straight to your account.'], UNFINISHED: ['Not finished', 'Stripe still needs some details before you can take payments.'], READY: ['Connected', 'Clients can pay online right after they accept.'] };
 function Stripe({ s, may }: { s: SalesSettingsDto; may: boolean }) {
   const [busy, setBusy] = useState(false), go = async (e: FormEvent) => { e.preventDefault(); setBusy(true); try { window.location.assign((await api<{ url: string }>('/sales/stripe', json())).url); } catch (x) { toast.error(errorMessage(x)); setBusy(false); } };
-  return <section className={box}><div className="flex items-center justify-between gap-3"><h2 className="text-xl">Online payments</h2><StatusPill status={s.stripe === 'READY' ? 'signed' : s.stripe === 'UNFINISHED' ? 'awaiting' : 'stopped'} label={PAYTEXT[s.stripe][0]} className="border-border bg-white" /></div><p className="text-sm text-muted-foreground">{PAYTEXT[s.stripe][1]}</p>{(s.stripe === 'NOT_CONNECTED' || s.stripe === 'UNFINISHED') && (may ? <form onSubmit={go}><Button type="submit" disabled={busy}>{busy ? 'One moment' : s.stripe === 'UNFINISHED' ? 'Continue with Stripe' : 'Connect Stripe'}</Button></form> : <p className="text-sm">The owner of your team can connect it.</p>)}</section>;
+  return <section className={box}><div className="flex items-center justify-between gap-3"><h2 className="text-xl">Online payments</h2><StatusPill status={s.stripe === 'READY' ? 'signed' : s.stripe === 'UNFINISHED' ? 'awaiting' : 'stopped'} label={PAYTEXT[s.stripe][0]} className="border-border bg-panel" /></div><p className="text-sm text-muted-foreground">{PAYTEXT[s.stripe][1]}</p>{(s.stripe === 'NOT_CONNECTED' || s.stripe === 'UNFINISHED') && (may ? <form onSubmit={go}><Button type="submit" disabled={busy}>{busy ? 'One moment' : s.stripe === 'UNFINISHED' ? 'Continue with Stripe' : 'Connect Stripe'}</Button></form> : <p className="text-sm">The owner of your team can connect it.</p>)}</section>;
 }

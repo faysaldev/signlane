@@ -1,10 +1,14 @@
 @import "tailwindcss";
 @import "tw-animate-css";
+@custom-variant dark (&:is(.dark *):not(:is(.paper, .paper *)));
 
 @font-face { font-family: "Field Text"; src: url("/fonts/NotoSans-Regular.ttf"); font-display: block; }
 
-/* Values come from DESIGN.md */
-:root {
+/* Values come from DESIGN.md. "paper" is what is white in every theme: PDF pages, signatures and proposals. */
+:root, .paper {
+  color-scheme: light; color: var(--foreground);
+  --panel: #ffffff; --raised: #ffffff; --line: #c9c9c1; --tint: 100%; --tint-pale: 100%;
+  --danger-soft: #fdf1f0; --warn-soft: #fff3d6; --warn: #5c4200; --good-soft: #e9f8ca; --good: #2c6b1c;
   --backdrop: #c7c8c0; --frame: #f2f2ed; --well: #eaeae5; --tile: #f6f6f3; --card-soft: #f8f8f8; --segment: #f1f1ec;
   --background: #ffffff; --foreground: #0f0f0f; --menu: #50504b;
   --card: #ffffff; --card-foreground: #0f0f0f; --popover: #ffffff; --popover-foreground: #0f0f0f;
@@ -16,8 +20,20 @@
   --radius: 0.625rem;
   --ease-enter: cubic-bezier(0.22, 1, 0.36, 1);
 }
+.dark {
+  color-scheme: dark;
+  --panel: #1f1f1f; --raised: #313131; --line: #6a6a65; --tint: 26%; --tint-pale: 6%;
+  --danger-soft: #313131; --warn-soft: #313131; --warn: #f5c95c; --good-soft: #313131; --good: #a9dc55;
+  --backdrop: #000000; --frame: #181818; --well: #272727; --tile: #272727; --card-soft: #272727; --segment: #272727;
+  --background: #1f1f1f; --foreground: #f4f4ef; --menu: #c6c6bf;
+  --card: #1f1f1f; --card-foreground: #f4f4ef; --popover: #272727; --popover-foreground: #f4f4ef;
+  --secondary: #313131; --secondary-foreground: #f4f4ef; --muted: #272727; --muted-foreground: #a9a9a2;
+  --accent: #313131; --accent-foreground: #f4f4ef; --destructive: #ff9089; --border: #3a3a38; --input: #55554f; --ring: #9bcf3d;
+}
 @theme inline {
   --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+  --color-panel: var(--panel); --color-raised: var(--raised); --color-line: var(--line);
+  --color-danger-soft: var(--danger-soft); --color-warn-soft: var(--warn-soft); --color-warn: var(--warn); --color-good-soft: var(--good-soft); --color-good: var(--good);
   --color-backdrop: var(--backdrop); --color-frame: var(--frame); --color-well: var(--well); --color-tile: var(--tile);
   --color-card-soft: var(--card-soft); --color-segment: var(--segment); --color-menu: var(--menu);
   --color-background: var(--background); --color-foreground: var(--foreground);

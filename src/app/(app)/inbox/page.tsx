@@ -21,7 +21,7 @@ export default function InboxPage() {
         : !data ? <div className="space-y-2" aria-label="Loading">{[0, 1, 2].map((i) => <div key={i} className="h-24 animate-pulse rounded-card bg-tile" />)}</div>
         : !data.items.length ? <div className="group flex flex-col items-center gap-4 rounded-card bg-tile px-6 py-12 text-center"><Folder tone="orange" papers={<SignaturePaper />} /><h2 className="text-xl">Nothing is waiting for you</h2><p className="max-w-sm text-sm text-muted-foreground">When someone sends a document to your email address, it shows up here.</p></div>
         : <ul className="space-y-3">{data.items.map((x, i) => (
-          <li key={x.recipientId} style={{ '--i': i } as React.CSSProperties} className="stagger flex animate-enter flex-wrap items-center gap-4 rounded-card border bg-tile p-5 transition-[box-shadow,border-color] duration-200 hover:border-white hover:shadow-lift">
+          <li key={x.recipientId} style={{ '--i': i } as React.CSSProperties} className="stagger flex animate-enter flex-wrap items-center gap-4 rounded-card border bg-tile p-5 transition-[box-shadow,border-color] duration-200 hover:border-panel hover:shadow-lift">
             <div className="min-w-0 flex-1 basis-56"><h2 className="truncate text-base">{x.title}</h2><p className="text-sm text-muted-foreground">From {x.sender}, {timeAgo(x.sentAt)} · {plural(x.documentCount, 'document')}{x.expiresAt && ` · until ${shortDate(x.expiresAt)}`}</p></div>
             <Button disabled={!!busy} onClick={() => open(x.recipientId)} aria-label={`${x.role === 'APPROVER' ? 'Review' : 'Sign'} ${x.title}`}>{busy === x.recipientId ? 'Opening' : x.role === 'APPROVER' ? 'Review' : 'Sign now'}</Button></li>))}</ul>}
     </PageFrame>

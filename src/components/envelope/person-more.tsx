@@ -14,12 +14,14 @@ const DELAYS = [[0, 'Straight away'], [1, 'After 1 hour'], [4, 'After 4 hours'],
 export const WAY = { EMAIL: 'Email', SMS: 'Text message', WHATSAPP: 'WhatsApp' } as const;
 /** Settings most envelopes do not need, so they start closed. */
 export function PersonMore({ env, person: p, people, n, inPerson, routing, errors, change }: { errors: Record<string, string>; env: EnvelopeDetailDto; person: DraftPerson; people: DraftPerson[]; n: number; inPerson: boolean; routing: boolean; change: (v: Partial<DraftPerson>) => void }) {
-  const plan = useFeature('sms'), able = useSettings().data?.smsAvailable, acts = mustAct(p.role), reach = !p.groupId && !p.inPerson && ((plan && able) || p.delivery !== 'EMAIL' || p.smsCode), id = (s: string) => `${s}-${p.key}`;
+  const plan = useFeature('sms'), settings = useSettings().data, able = settings?.smsAvailable, ids = !p.groupId && !p.inPerson && ((plan && !!settings?.partners.identity) || p.idCheck), acts = mustAct(p.role), reach = !p.groupId && !p.inPerson && ((plan && able) || p.delivery !== 'EMAIL' || p.smsCode), id = (s: string) => `${s}-${p.key}`;
   return (
     <div className="animate-enter space-y-5 border-t pt-4">
-      {acts && !p.groupId && inPerson && <Switch checked={p.inPerson} onChange={(e) => change({ inPerson: e.target.checked, ...(e.target.checked ? { emailCode: false, smsCode: false, delivery: 'EMAIL' } : {}) })}>Signs in person, on your device</Switch>}
+      {acts && !p.groupId && inPerson && <Switch checked={p.inPerson} onChange={(e) => change({ inPerson: e.target.checked, ...(e.target.checked ? { emailCode: false, smsCode: false, idCheck: false, delivery: 'EMAIL' } : {}) })}>Signs in person, on your device</Switch>}
       {acts && !p.inPerson && <Switch checked={p.emailCode} onChange={(e) => change({ emailCode: e.target.checked, ...(e.target.checked ? { smsCode: false } : {}) })}>Ask for an email code</Switch>}
       {acts && reach && <Switch checked={p.smsCode} onChange={(e) => change({ smsCode: e.target.checked, ...(e.target.checked ? { emailCode: false } : {}) })}>Ask for a code by text message</Switch>}
+      {acts && ids && <Switch checked={p.idCheck} onChange={(e) => change({ idCheck: e.target.checked })}>Ask for a photo ID and a photo of their face</Switch>}
+      {p.role === 'SIGNER' && <Switch checked={p.witness} onChange={(e) => change({ witness: e.target.checked })}>Needs a witness, who signs after them</Switch>}
       <div className="grid gap-4 sm:grid-cols-2">
         <SelectField label="Language of their emails and page" value={p.language} onChange={(e) => change({ language: e.target.value as Language })}>{Object.entries(LANGUAGES).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</SelectField>
         {reach && <SelectField label="Send the link by" hint={p.delivery === 'EMAIL' ? undefined : 'The finished copy still comes by email.'} value={p.delivery} onChange={(e) => change({ delivery: e.target.value as DraftPerson['delivery'] })}>{Object.entries(WAY).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</SelectField>}
@@ -49,7 +51,7 @@ function ConditionPicker({ env, person: p, people, n, change }: { env: EnvelopeD
           <option value="">Always</option>{c && !now && <option value={c.fieldId} disabled>{data ? 'A field that is gone or comes later' : 'Loading'}</option>}
           {choices.map((x) => <option key={x.f.id} value={x.f.id}>If {nameOfPerson(x.who)} answers “{called(x.f)}”</option>)}</select>
         {c && now && <select aria-label={`Condition of person ${n}`} className={selectClass} value={c.op} onChange={(e) => change({ condition: { documentId: c.documentId, fieldId: c.fieldId, op: e.target.value as 'filled' } })}><option value="filled">with anything</option><option value="empty">with nothing</option>{typed && <option value="equals">with exactly</option>}</select>}
-        {c?.op === 'equals' && now && (now.f.type === 'DROPDOWN' ? <select aria-label={`Answer that includes person ${n}`} className={selectClass} value={c.value ?? ''} onChange={(e) => set({ value: e.target.value })}><option value="" disabled>Choose an option</option>{now.f.options.choices?.map((x) => <option key={x}>{x}</option>)}</select> : <Input aria-label={`Answer that includes person ${n}`} maxLength={200} value={c.value ?? ''} onChange={(e) => set({ value: e.target.value })} className="bg-white" />)}
+        {c?.op === 'equals' && now && (now.f.type === 'DROPDOWN' ? <select aria-label={`Answer that includes person ${n}`} className={selectClass} value={c.value ?? ''} onChange={(e) => set({ value: e.target.value })}><option value="" disabled>Choose an option</option>{now.f.options.choices?.map((x) => <option key={x}>{x}</option>)}</select> : <Input aria-label={`Answer that includes person ${n}`} maxLength={200} value={c.value ?? ''} onChange={(e) => set({ value: e.target.value })} className="bg-panel" />)}
       </div>
     </div>
   );
